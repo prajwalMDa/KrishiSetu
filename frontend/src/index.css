@@ -47,6 +47,14 @@
   box-sizing: border-box;
 }
 
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   background-color: #f2f7f3;
@@ -581,11 +589,29 @@ body.home-bg {
   color: #ffffff;
 }
 
+.cookie-consent-banner {
+  bottom: 16px;
+  left: 16px;
+  width: min(420px, calc(100vw - 88px));
+  z-index: 1045;
+}
+
+.mobile-nav-drawer {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+[data-theme="dark"] .mobile-nav-drawer {
+  background: rgba(15, 23, 42, 0.97);
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
 /* Mobile responsive enhancements */
 @media (max-width: 768px) {
   .glass-panel {
     border-radius: 12px;
-    padding: 1rem !important;
+    padding: 0.9rem !important;
   }
   
   .glass-card {
@@ -593,7 +619,18 @@ body.home-bg {
   }
 
   h1.display-5 {
-    font-size: 1.85rem !important;
+    font-size: 1.65rem !important;
+  }
+
+  .form-control,
+  .form-select {
+    font-size: 16px;
+  }
+
+  .table-glass th,
+  .table-glass td {
+    padding: 0.6rem 0.55rem;
+    font-size: 0.84rem;
   }
 
   .nav-pills-scroll {
@@ -612,6 +649,23 @@ body.home-bg {
   .table-responsive {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 576px) {
+  .cookie-consent-banner {
+    left: 12px;
+    right: 12px;
+    bottom: 72px;
+    width: auto;
+    max-height: 70dvh;
+    overflow-y: auto;
+  }
+
+  .hero-action-btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
   }
 }
 

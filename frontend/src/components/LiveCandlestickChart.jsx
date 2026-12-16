@@ -547,13 +547,13 @@ export const LiveCandlestickChart = ({
       <div className="p-3 border-bottom bg-white bg-opacity-90" style={{ borderTopLeftRadius: '16px', borderTopRightRadius: '16px' }}>
         <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
           {/* Top Row: Crop + OHLC Stats */}
-          <div className="d-flex flex-wrap align-items-center gap-3 font-monospace" style={{ fontSize: '0.92rem' }}>
-            <div className="fw-bold text-dark d-flex align-items-center gap-1" style={{ fontSize: '1rem' }}>
+          <div className="d-flex flex-wrap align-items-center gap-2 gap-sm-3 font-monospace" style={{ fontSize: '0.84rem' }}>
+            <div className="fw-bold text-dark d-flex align-items-center gap-1" style={{ fontSize: '0.96rem' }}>
               <span>{localizeCrop(cropName, language)}</span>
-              <span className="text-muted fw-normal" style={{ fontSize: '0.88rem' }}>({timeframe})</span>
+              <span className="text-muted fw-normal" style={{ fontSize: '0.82rem' }}>({timeframe})</span>
             </div>
 
-            <div className="d-flex align-items-center gap-3 flex-wrap">
+            <div className="d-flex align-items-center gap-2 gap-sm-3 flex-wrap">
               <span className="text-muted">O:<strong className="text-dark ms-1">{ohlc.open.toFixed(2)}</strong></span>
               <span className="text-success">H:<strong className="ms-1">{ohlc.high.toFixed(2)}</strong></span>
               <span className="text-danger">L:<strong className="ms-1">{ohlc.low.toFixed(2)}</strong></span>

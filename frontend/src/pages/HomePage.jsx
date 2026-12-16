@@ -30,30 +30,32 @@ export const HomePage = () => {
   return (
     <div>
       {/* Hero Section with Intense Frosted Glassmorphism */}
-      <section className="py-5 position-relative overflow-hidden">
-        <div className="container py-3 py-md-4">
-          <div className="row align-items-center g-4">
+      <section className="py-3 py-md-5 position-relative overflow-hidden">
+        <div className="container py-2 py-md-4">
+          <div className="row align-items-center g-3 g-md-4">
             <div className="col-lg-7">
-              <div className="glass-panel p-4 p-md-5 shadow-lg">
+              <div className="glass-panel p-3 p-sm-4 p-md-5 shadow-lg">
                 <h1 className="display-5 fw-bold mb-3" style={{ color: 'var(--color-primary-dark)', letterSpacing: '-0.03em', lineHeight: '1.2' }}>
                   {t.heroTitle}
                 </h1>
                 
-                <p className="lead mb-4" style={{ fontSize: '1.1rem', lineHeight: '1.6', color: 'var(--color-text-main)', opacity: 0.9 }}>
+                <p className="lead mb-4" style={{ fontSize: '1.05rem', lineHeight: '1.6', color: 'var(--color-text-main)', opacity: 0.9 }}>
                   {t.heroDesc}
                 </p>
 
                 {/* Search Bar with Glass Glow */}
                 <form onSubmit={handleSearchSubmit} className="mb-4">
-                  <div className="glass-card p-2 d-flex align-items-center gap-2" style={{ maxWidth: '600px' }}>
-                    <Search size={20} className="text-muted ms-2" />
-                    <input
-                      type="text"
-                      className="form-control border-0 bg-transparent shadow-none"
-                      placeholder={t.searchPlaceholder}
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                    />
+                  <div className="glass-card p-2 d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2" style={{ maxWidth: '600px' }}>
+                    <div className="d-flex align-items-center gap-2 flex-grow-1">
+                      <Search size={19} className="text-muted ms-2 flex-shrink-0" />
+                      <input
+                        type="text"
+                        className="form-control border-0 bg-transparent shadow-none"
+                        placeholder={t.searchPlaceholder}
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                      />
+                    </div>
                     <button type="submit" className="btn btn-glass-primary px-4 fw-semibold text-nowrap">
                       {t.searchBtn}
                     </button>
@@ -61,16 +63,16 @@ export const HomePage = () => {
                 </form>
 
                 {/* Action Buttons */}
-                <div className="d-flex flex-wrap gap-3">
-                  <Link to="/market-prices" className="btn btn-glass-primary d-inline-flex align-items-center gap-2">
+                <div className="d-flex flex-wrap gap-2 gap-sm-3">
+                  <Link to="/market-prices" className="btn btn-glass-primary d-inline-flex align-items-center gap-2 hero-action-btn">
                     <TrendingUp size={18} />
                     {t.liveRadarBtn}
                   </Link>
-                  <Link to="/buy" className="btn btn-glass-outline d-inline-flex align-items-center gap-2">
+                  <Link to="/buy" className="btn btn-glass-outline d-inline-flex align-items-center gap-2 hero-action-btn">
                     <Store size={18} />
                     {t.browseProduceBtn}
                   </Link>
-                  <Link to="/sell" className="btn btn-glass-accent d-inline-flex align-items-center gap-2">
+                  <Link to="/sell" className="btn btn-glass-accent d-inline-flex align-items-center gap-2 hero-action-btn">
                     {t.joinFarmer} <ArrowRight size={16} />
                   </Link>
                 </div>

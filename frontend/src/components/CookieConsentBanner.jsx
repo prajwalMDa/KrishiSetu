@@ -52,13 +52,7 @@ export const CookieConsentBanner = () => {
     <aside
       role="region"
       aria-label={t.cookieBannerTitle}
-      className="position-fixed modal-surface p-3 shadow-lg"
-      style={{
-        bottom: '16px',
-        left: '16px',
-        width: 'min(420px, calc(100vw - 88px))',
-        zIndex: 1045,
-      }}
+      className="position-fixed modal-surface p-3 shadow-lg cookie-consent-banner"
     >
       <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
         <div className="d-flex align-items-center gap-2">

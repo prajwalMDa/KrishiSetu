@@ -38,15 +38,15 @@ export const SiteHeader = () => {
     <header className="navbar-glass sticky-top py-2">
       <div className="container d-flex align-items-center justify-content-between">
         {/* Brand */}
-        <Link to="/" className="d-flex align-items-center gap-2 text-decoration-none" onClick={closeMenu}>
-          <div className="d-inline-flex align-items-center justify-content-center bg-white rounded-3 p-1 p-sm-2 shadow-sm border border-success border-opacity-25">
+        <Link to="/" className="d-flex align-items-center gap-2 text-decoration-none min-w-0" onClick={closeMenu}>
+          <div className="d-inline-flex align-items-center justify-content-center bg-white rounded-3 p-1 p-sm-2 shadow-sm border border-success border-opacity-25 flex-shrink-0">
             <Sprout size={22} className="text-success" />
           </div>
-          <div>
-            <div className="fw-bold text-nowrap" style={{ color: 'var(--color-primary-dark)', fontSize: '1.15rem', letterSpacing: '-0.02em', lineHeight: '1.15' }}>
+          <div className="min-w-0">
+            <div className="fw-bold text-nowrap text-truncate" style={{ color: 'var(--color-primary-dark)', fontSize: '1.1rem', letterSpacing: '-0.02em', lineHeight: '1.15' }}>
               {t.brandTitle}
             </div>
-            <span className="text-nowrap d-block" style={{ fontSize: '0.65rem', color: 'var(--color-text-muted)', fontWeight: 600, letterSpacing: '0.04em' }}>
+            <span className="text-nowrap d-none d-sm-block" style={{ fontSize: '0.65rem', color: 'var(--color-text-muted)', fontWeight: 600, letterSpacing: '0.04em' }}>
               {t.brandSubtitle}
             </span>
           </div>
@@ -117,7 +117,7 @@ export const SiteHeader = () => {
               <div
                 className="position-absolute end-0 mt-2 p-3 glass-panel shadow-lg border"
                 style={{
-                  width: '280px',
+                  width: 'min(280px, calc(100vw - 24px))',
                   zIndex: 1050,
                   backdropFilter: 'blur(20px)',
                   WebkitBackdropFilter: 'blur(20px)',
@@ -245,7 +245,7 @@ export const SiteHeader = () => {
 
       {/* Mobile Drawer Dropdown Menu */}
       {mobileMenuOpen && (
-        <div className="d-lg-none border-top mt-2 pt-2 px-3 pb-3 bg-white bg-opacity-95 shadow-lg">
+        <div className="d-lg-none border-top mt-2 pt-2 px-3 pb-3 mobile-nav-drawer shadow-lg">
           <nav className="d-flex flex-column gap-1 mb-3">
             <NavLink
               to="/"

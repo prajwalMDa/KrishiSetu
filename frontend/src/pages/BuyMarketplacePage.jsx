@@ -234,11 +234,11 @@ export const BuyMarketplacePage = () => {
 
         {/* Right Listings Column */}
         <div className="col-lg-9">
-          <div className="d-flex justify-content-between align-items-center mb-3 glass-panel p-2">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 glass-panel p-2">
             <span className="small text-muted ps-1 ps-sm-2" style={{ fontSize: '0.8rem' }}>{t.sortByLabel}</span>
             <select
-              className="form-select form-select-sm glass-input"
-              style={{ width: 'auto', fontSize: '0.8rem' }}
+              className="form-select form-select-sm glass-input flex-grow-1 flex-sm-grow-0"
+              style={{ width: 'auto', minWidth: '170px', fontSize: '0.82rem' }}
               value={sortOption}
               onChange={(e) => updateParam('sort', e.target.value)}
             >
