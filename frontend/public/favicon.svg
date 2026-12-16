@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="leafGrad" x1="12" y1="54" x2="54" y2="10" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#133a24" />
+      <stop offset="55%" stop-color="#1e6b3e" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f0fdf4" />
+      <stop offset="100%" stop-color="#dcfce7" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#bgGrad)" stroke="#1e5235" stroke-opacity="0.2" stroke-width="2" />
+  <path
+    d="M17 47C17 27 29 14 50 14C50 35 38 47 17 47Z"
+    fill="url(#leafGrad)"
+  />
+  <path
+    d="M14 50C22 42 32 32 45 19"
+    fill="none"
+    stroke="#ecfdf5"
+    stroke-width="2.8"
+    stroke-linecap="round"
+  />
+  <path
+    d="M27 37C27 31 29 27 33 24M33 31C38 31 41 29 44 26"
+    fill="none"
+    stroke="#ecfdf5"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-opacity="0.85"
+  />
+</svg>

@@ -1,0 +1,361 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import express from 'express';
+import { WebSocketServer } from 'ws';
+
+// Use isolated in-memory SQLite database so tests never touch production data
+process.env.DB_PATH = ':memory:';
+
+const { initializeDatabase } = await import('../src/db.js');
+const { default: authRoutes } = await import('../src/routes/auth.js');
+const { default: productRoutes } = await import('../src/routes/products.js');
+const { default: orderRoutes } = await import('../src/routes/orders.js');
+const { default: marketRoutes } = await import('../src/routes/market.js');
+const { default: chatRoutes } = await import('../src/routes/chat.js');
+
+let server;
+let baseUrl;
+let wsUrl;
+
+test.before(async () => {
+  initializeDatabase();
+  const app = express();
+  app.use(express.json({ limit: '5mb' }));
+  app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+  app.use('/api/auth', authRoutes);
+  app.use('/api/products', productRoutes);
+  app.use('/api/orders', orderRoutes);
+  app.use('/api/market', marketRoutes);
+  app.use('/api/chat', chatRoutes);
+
+  server = http.createServer(app);
+  const wss = new WebSocketServer({ server, path: '/ws/market' });
+  wss.on('connection', (socket) => {
+    socket.send(JSON.stringify({ type: 'connected' }));
+  });
+
+  await new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      baseUrl = `http://127.0.0.1:${port}`;
+      wsUrl = `ws://127.0.0.1:${port}/ws/market`;
+      resolve();
+    });
+  });
+});
+
+test.after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test('GET /api/health returns ok', async () => {
+  const res = await fetch(`${baseUrl}/api/health`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.status, 'ok');
+});
+
+test('GET /api/products returns seeded Karnataka produce', async () => {
+  const res = await fetch(`${baseUrl}/api/products`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(Array.isArray(body.products));
+  assert.ok(body.products.length >= 24);
+  const categories = new Set(body.products.map((p) => p.category));
+  assert.ok(categories.has('Vegetables'));
+  assert.ok(categories.has('Fruits'));
+  assert.ok(categories.has('Grains'));
+  assert.ok(categories.has('Leafy Greens'));
+  const distinctFarmers = new Set(body.products.map((p) => p.farmerId));
+  assert.ok(distinctFarmers.size >= 15);
+});
+
+test('GET /api/market/benchmarks and /api/market/candles return valid OHLC bars', async () => {
+  const benchRes = await fetch(`${baseUrl}/api/market/benchmarks`);
+  assert.equal(benchRes.status, 200);
+  const bench = await benchRes.json();
+  assert.ok(bench.regions.length > 0);
+  assert.ok(bench.summaries.length >= 10);
+
+  const belagaviRes = await fetch(
+    `${baseUrl}/api/market/benchmarks?region=${encodeURIComponent('Belagavi Central Vegetable Yard')}`
+  );
+  assert.equal(belagaviRes.status, 200);
+  const belagaviBench = await belagaviRes.json();
+  assert.equal(belagaviBench.selectedRegion, 'Belagavi Central Vegetable Yard');
+  assert.ok(belagaviBench.summaries.some((s) => s.cropName === 'Green Peas'));
+  assert.ok(belagaviBench.summaries.some((s) => s.cropName === 'Sweet Potato'));
+
+  const candlesRes = await fetch(`${baseUrl}/api/market/candles?crop=Tomato&timeframe=15m`);
+  assert.equal(candlesRes.status, 200);
+  const candlesData = await candlesRes.json();
+  assert.ok(candlesData.candles.length > 10);
+  const first = candlesData.candles[0];
+  assert.ok(typeof first.time === 'number' && first.high >= first.low);
+});
+
+test('Auth register, login, and /me flow works cleanly', async () => {
+  const uniqueEmail = `tester_${Date.now()}@karnataka.in`;
+  const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Test Grower', email: uniqueEmail, password: 'secret' })
+  });
+  assert.equal(regRes.status, 201);
+  const regBody = await regRes.json();
+  assert.ok(regBody.token);
+  assert.equal(regBody.user.email, uniqueEmail);
+
+  const meRes = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { Authorization: `Bearer ${regBody.token}` }
+  });
+  assert.equal(meRes.status, 200);
+  const meBody = await meRes.json();
+  assert.equal(meBody.user.email, uniqueEmail);
+});
+
+test('Product CRUD + transactional Order decrements stock atomically', async () => {
+  const createRes = await fetch(`${baseUrl}/api/products`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      cropName: 'Test Hassan Potato',
+      category: 'Vegetables',
+      pricePerUnit: 25,
+      unit: 'kg',
+      stockQuantity: 40,
+      harvestDate: '2026-12-11',
+      produceType: 'organic'
+    })
+  });
+  assert.equal(createRes.status, 201);
+  const created = (await createRes.json()).product;
+
+  // Update price
+  const patchRes = await fetch(`${baseUrl}/api/products/${created.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pricePerUnit: 28, stockQuantity: 40 })
+  });
+  assert.equal(patchRes.status, 200);
+  assert.equal((await patchRes.json()).product.pricePerUnit, 28);
+
+  // Place transactional order for 5 kg -> remaining stock should become 35
+  const orderRes = await fetch(`${baseUrl}/api/orders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      items: [{ productId: created.id, quantity: 5 }],
+      customerName: 'Automated Test Buyer',
+      customerPhone: '+91 98860 00000',
+      customerAddress: 'Indiranagar, Bengaluru',
+      fulfillment: 'delivery'
+    })
+  });
+  assert.equal(orderRes.status, 201);
+  const orderBody = await orderRes.json();
+  const updatedProd = orderBody.products.find((p) => p.id === created.id);
+  assert.equal(updatedProd.stockQuantity, 35);
+
+  // Cancel order -> status becomes cancelled and stock restores atomically back to 40
+  const cancelRes = await fetch(`${baseUrl}/api/orders/${orderBody.orderId}/cancel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'Ordered wrong quantity', cancelledBy: 'buyer' })
+  });
+  assert.equal(cancelRes.status, 200);
+  const cancelBody = await cancelRes.json();
+  assert.equal(cancelBody.order.status, 'cancelled');
+  assert.equal(cancelBody.order.cancellationReason, 'Ordered wrong quantity');
+  assert.equal(cancelBody.products.find((p) => p.id === created.id).stockQuantity, 40);
+
+  // Re-cancelling an already cancelled order returns 400
+  const secondCancel = await fetch(`${baseUrl}/api/orders/${orderBody.orderId}/cancel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'Duplicate cancel' })
+  });
+  assert.equal(secondCancel.status, 400);
+
+  // Cleanup test product
+  const delRes = await fetch(`${baseUrl}/api/products/${created.id}`, { method: 'DELETE' });
+  assert.equal(delRes.status, 200);
+});
+
+test('Delivery lifecycle (out_for_delivery -> completed) and grower review flow work cleanly', async () => {
+  const orderRes = await fetch(`${baseUrl}/api/orders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      items: [{ productId: 'prod-1', quantity: 2 }],
+      customerName: 'Vikram Joshi',
+      customerPhone: '+91 98450 55555',
+      customerAddress: 'Indiranagar, Bengaluru',
+      fulfillment: 'delivery'
+    })
+  });
+  assert.equal(orderRes.status, 201);
+  const { orderId } = await orderRes.json();
+
+  // Reject review before delivery
+  const earlyReview = await fetch(`${baseUrl}/api/orders/${orderId}/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rating: 5, comment: 'Too early' })
+  });
+  assert.equal(earlyReview.status, 400);
+
+  // Advance pending -> confirmed -> out_for_delivery -> completed
+  for (const nextStatus of ['confirmed', 'out_for_delivery', 'completed']) {
+    const patch = await fetch(`${baseUrl}/api/orders/${orderId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: nextStatus })
+    });
+    assert.equal(patch.status, 200);
+    const patchBody = await patch.json();
+    assert.equal(patchBody.order.status, nextStatus);
+  }
+
+  // Submit 5-star review after delivery
+  const reviewRes = await fetch(`${baseUrl}/api/orders/${orderId}/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rating: 5, comment: 'Sweet firm Kolar tomatoes!' })
+  });
+  assert.equal(reviewRes.status, 201);
+  const reviewBody = await reviewRes.json();
+  assert.equal(reviewBody.order.review.rating, 5);
+  const prod = reviewBody.products.find((p) => p.id === 'prod-1');
+  assert.ok(prod.reviewCount >= 1);
+  assert.equal(prod.avgRating, 5);
+});
+
+test('Multi-user trade isolation: sellerId and buyerId are tracked separately per user', async () => {
+  // Login as Ananya
+  const ananyaLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'ananya@bengaluru.in', password: 'krishi123' })
+  }).then((r) => r.json());
+
+  // Login as Raghavendra
+  const farmerLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'raghavendra@kolar.in', password: 'krishi123' })
+  }).then((r) => r.json());
+
+  // Ananya publishes a harvest -> must belong to Ananya, not Raghavendra
+  const created = await fetch(`${baseUrl}/api/products`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${ananyaLogin.token}`
+    },
+    body: JSON.stringify({
+      cropName: 'Ananya Fresh Coriander',
+      category: 'Leafy Greens',
+      pricePerUnit: 20,
+      unit: 'kg',
+      stockQuantity: 30,
+      harvestDate: '2026-12-11',
+      produceType: 'organic'
+    })
+  }).then((r) => r.json());
+
+  assert.equal(created.product.farmerId, ananyaLogin.user.id);
+  assert.equal(created.product.farmerName, 'Ananya Nair');
+
+  // Raghavendra cannot edit Ananya's listing (403)
+  const forbiddenPatch = await fetch(`${baseUrl}/api/products/${created.product.id}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${farmerLogin.token}`
+    },
+    body: JSON.stringify({ pricePerUnit: 999 })
+  });
+  assert.equal(forbiddenPatch.status, 403);
+
+  // Raghavendra places an order for Ananya's harvest -> sellerId = Ananya, buyerId = Raghavendra
+  const orderBody = await fetch(`${baseUrl}/api/orders`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${farmerLogin.token}`
+    },
+    body: JSON.stringify({
+      items: [{ productId: created.product.id, quantity: 3 }],
+      customerName: farmerLogin.user.name,
+      customerPhone: '+91 99000 11111',
+      customerAddress: 'Kolar APMC Belt',
+      fulfillment: 'pickup'
+    })
+  }).then((r) => r.json());
+
+  const order = orderBody.orders.find((o) => o.orderId === orderBody.orderId);
+  assert.equal(order.sellerId, ananyaLogin.user.id);
+  assert.equal(order.buyerId, farmerLogin.user.id);
+
+  // Ananya cannot purchase her own published listing (400)
+  const selfBuyRes = await fetch(`${baseUrl}/api/orders`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${ananyaLogin.token}`
+    },
+    body: JSON.stringify({
+      items: [{ productId: created.product.id, quantity: 1 }],
+      customerName: ananyaLogin.user.name,
+      customerPhone: '+91 98450 22222',
+      customerAddress: 'Bellandur, Bengaluru',
+      fulfillment: 'pickup'
+    })
+  });
+  assert.equal(selfBuyRes.status, 400);
+});
+
+test('WebSocket /ws/market connects and receives initial payload', async () => {
+  const msg = await new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl);
+    ws.onmessage = (e) => {
+      const parsed = JSON.parse(e.data);
+      ws.close();
+      resolve(parsed);
+    };
+    ws.onerror = reject;
+  });
+  assert.equal(msg.type, 'connected');
+});
+
+test('GET /api/chat/status and POST /api/chat stream Kolar mandi response seamlessly', async () => {
+  const statusRes = await fetch(`${baseUrl}/api/chat/status`);
+  assert.equal(statusRes.status, 200);
+  const statusBody = await statusRes.json();
+  assert.equal(statusBody.configured, true);
+  assert.ok(statusBody.model);
+
+  const badReq = await fetch(`${baseUrl}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({})
+  });
+  assert.equal(badReq.status, 400);
+
+  const chatRes = await fetch(`${baseUrl}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      language: 'en',
+      messages: [
+        { id: '1', role: 'user', parts: [{ type: 'text', text: "Today's Kolar mandi vegetable prices?" }] }
+      ]
+    })
+  });
+  assert.equal(chatRes.status, 200);
+  const sseText = await chatRes.text();
+  assert.match(sseText, /Kolar APMC Mandi/);
+  assert.match(sseText, /Tomato/);
+});

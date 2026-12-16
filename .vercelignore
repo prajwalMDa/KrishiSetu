@@ -1,0 +1,5 @@
+**/node_modules
+backend/src/data/*.db*
+frontend/dist
+.env
+.env.local

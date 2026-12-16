@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Allow: /buy
+Allow: /market-prices
+Allow: /about
+Allow: /privacy
+Allow: /terms
+
+Disallow: /api/
+Disallow: /orders
+Disallow: /cart
+Disallow: /checkout
+Disallow: /sell
+Disallow: /login
+Disallow: /signup
+
+Sitemap: https://krishisetu-karnataka.vercel.app/sitemap.xml

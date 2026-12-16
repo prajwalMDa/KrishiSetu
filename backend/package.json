@@ -1,0 +1,22 @@
+{
+  "name": "krishisetu-backend",
+  "version": "1.0.0",
+  "description": "KrishiSetu Karnataka Direct Farmer Market Backend API & WebSocket Mandi Stream",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/api.test.js"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^4.0.142",
+    "ai": "^7.1.7",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "ws": "^8.18.0",
+    "zod": "^4.6.7"
+  }
+}
