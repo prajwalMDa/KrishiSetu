@@ -1,5 +1,13 @@
 import express from 'express';
-import { db, fetchAllOrders, fetchOrderById, fetchProductsWithRatings } from '../db.js';
+import {
+  dbGet,
+  dbRun,
+  withTransaction,
+  asyncRoute,
+  fetchAllOrders,
+  fetchOrderById,
+  fetchProductsWithRatings
+} from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { broadcastMarketEvent } from '../services/wsHub.js';
 
@@ -9,15 +17,15 @@ function formatIstTimestamp() {
   return new Date().toLocaleString('en-IN', {
     timeZone: 'Asia/Kolkata',
     dateStyle: 'medium',
-    timeStyle: 'short',
+    timeStyle: 'short'
   });
 }
 
-router.get('/', (_req, res) => {
-  res.json({ orders: fetchAllOrders() });
-});
+router.get('/', asyncRoute(async (_req, res) => {
+  res.json({ orders: await fetchAllOrders() });
+}));
 
-router.post('/', optionalAuth, (req, res) => {
+router.post('/', optionalAuth, asyncRoute(async (req, res) => {
   const { items, customerName, customerPhone, customerAddress, fulfillment = 'delivery', buyerId = null, buyerEmail = null } = req.body || {};
 
   if (!Array.isArray(items) || items.length === 0 || !customerName || !customerPhone || !customerAddress) {
@@ -34,74 +42,71 @@ router.post('/', optionalAuth, (req, res) => {
     minute: '2-digit'
   });
   const normalizedFulfillment = fulfillment === 'pickup' ? 'pickup' : 'delivery';
-
-  const insertOrder = db.prepare(`
-    INSERT INTO orders (
-      order_id, customer_name, customer_phone, customer_address,
-      product_id, seller_id, buyer_id, buyer_email,
-      crop_name, quantity, unit, total_price, status, order_date, fulfillment
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
-  `);
-  const decrementStock = db.prepare(`
-    UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?
-  `);
-
   const createdOrderIds = [];
 
   try {
-    db.exec('BEGIN TRANSACTION');
+    await withTransaction(async (tx) => {
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
+        const productId = item.productId || item.product?.id;
+        const qty = Math.max(1, Number(item.quantity || 1));
 
-    items.forEach((item, idx) => {
-      const productId = item.productId || item.product?.id;
-      const qty = Math.max(1, Number(item.quantity || 1));
+        const dbProd = productId
+          ? await tx.get('SELECT * FROM products WHERE id = ?', [productId])
+          : null;
+        if (dbProd && Number(dbProd.stock_quantity) < qty) {
+          throw new Error(`Insufficient stock for ${dbProd.crop_name}`);
+        }
 
-      const dbProd = productId ? db.prepare('SELECT * FROM products WHERE id = ?').get(productId) : null;
-      if (dbProd && dbProd.stock_quantity < qty) {
-        throw new Error(`Insufficient stock for ${dbProd.crop_name}`);
+        const sellerId = dbProd ? dbProd.farmer_id : (item.product?.farmerId || null);
+        const cropName = dbProd ? dbProd.crop_name : (item.product?.cropName || 'Karnataka Produce');
+        if (resolvedBuyerId && sellerId && sellerId === resolvedBuyerId) {
+          throw new Error(`You cannot purchase your own published crop (${cropName})`);
+        }
+        const unit = dbProd ? dbProd.unit : (item.product?.unit || 'kg');
+        const unitPrice = dbProd ? Number(dbProd.price_per_unit) : Number(item.product?.pricePerUnit || 0);
+        const totalPrice = Math.round(unitPrice * qty * 100) / 100;
+        const orderId = `ORD-KA-${baseNum + idx}`;
+
+        await tx.run(
+          `INSERT INTO orders (
+            order_id, customer_name, customer_phone, customer_address,
+            product_id, seller_id, buyer_id, buyer_email,
+            crop_name, quantity, unit, total_price, status, order_date, fulfillment
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+          [
+            orderId,
+            String(customerName).trim(),
+            String(customerPhone).trim(),
+            String(customerAddress).trim(),
+            productId || null,
+            sellerId,
+            resolvedBuyerId,
+            resolvedBuyerEmail,
+            cropName,
+            qty,
+            unit,
+            totalPrice,
+            `Today, ${nowTime}`,
+            normalizedFulfillment
+          ]
+        );
+
+        if (dbProd) {
+          await tx.run(
+            'UPDATE products SET stock_quantity = CASE WHEN stock_quantity - ? < 0 THEN 0 ELSE stock_quantity - ? END WHERE id = ?',
+            [qty, qty, productId]
+          );
+        }
+
+        createdOrderIds.push(orderId);
       }
-
-      const sellerId = dbProd ? dbProd.farmer_id : (item.product?.farmerId || null);
-      const cropName = dbProd ? dbProd.crop_name : (item.product?.cropName || 'Karnataka Produce');
-      if (resolvedBuyerId && sellerId && sellerId === resolvedBuyerId) {
-        throw new Error(`You cannot purchase your own published crop (${cropName})`);
-      }
-      const unit = dbProd ? dbProd.unit : (item.product?.unit || 'kg');
-      const unitPrice = dbProd ? dbProd.price_per_unit : Number(item.product?.pricePerUnit || 0);
-      const totalPrice = Math.round(unitPrice * qty * 100) / 100;
-      const orderId = `ORD-KA-${baseNum + idx}`;
-
-      insertOrder.run(
-        orderId,
-        String(customerName).trim(),
-        String(customerPhone).trim(),
-        String(customerAddress).trim(),
-        productId || null,
-        sellerId,
-        resolvedBuyerId,
-        resolvedBuyerEmail,
-        cropName,
-        qty,
-        unit,
-        totalPrice,
-        `Today, ${nowTime}`,
-        normalizedFulfillment
-      );
-
-      if (dbProd) {
-        decrementStock.run(qty, productId);
-      }
-
-      createdOrderIds.push(orderId);
     });
-
-    db.exec('COMMIT');
   } catch (err) {
-    db.exec('ROLLBACK');
     return res.status(400).json({ error: err.message || 'Failed to place order' });
   }
 
-  const orders = fetchAllOrders();
-  const products = fetchProductsWithRatings();
+  const [orders, products] = await Promise.all([fetchAllOrders(), fetchProductsWithRatings()]);
 
   broadcastMarketEvent({ type: 'marketplace_sync', entity: 'orders' });
   res.status(201).json({
@@ -110,15 +115,15 @@ router.post('/', optionalAuth, (req, res) => {
     orders,
     products
   });
-});
+}));
 
-router.patch('/:orderId/status', optionalAuth, (req, res) => {
+router.patch('/:orderId/status', optionalAuth, asyncRoute(async (req, res) => {
   const { status } = req.body || {};
   if (!['pending', 'confirmed', 'out_for_delivery', 'completed'].includes(status)) {
     return res.status(400).json({ error: 'Invalid order status' });
   }
 
-  const existing = db.prepare('SELECT * FROM orders WHERE order_id = ?').get(req.params.orderId);
+  const existing = await dbGet('SELECT * FROM orders WHERE order_id = ?', [req.params.orderId]);
   if (!existing) {
     return res.status(404).json({ error: 'Order not found' });
   }
@@ -133,22 +138,23 @@ router.patch('/:orderId/status', optionalAuth, (req, res) => {
     (status === 'out_for_delivery' || status === 'completed' ? nowStamp : null);
   const deliveredAt = existing.delivered_at || (status === 'completed' ? nowStamp : null);
 
-  db.prepare(
-    'UPDATE orders SET status = ?, confirmed_at = ?, dispatched_at = ?, delivered_at = ? WHERE order_id = ?'
-  ).run(status, confirmedAt, dispatchedAt, deliveredAt, req.params.orderId);
+  await dbRun(
+    'UPDATE orders SET status = ?, confirmed_at = ?, dispatched_at = ?, delivered_at = ? WHERE order_id = ?',
+    [status, confirmedAt, dispatchedAt, deliveredAt, req.params.orderId]
+  );
 
   broadcastMarketEvent({ type: 'marketplace_sync', entity: 'orders' });
-  res.json({ order: fetchOrderById(req.params.orderId) });
-});
+  res.json({ order: await fetchOrderById(req.params.orderId) });
+}));
 
-router.post('/:orderId/review', optionalAuth, (req, res) => {
+router.post('/:orderId/review', optionalAuth, asyncRoute(async (req, res) => {
   const { rating, comment = '' } = req.body || {};
   const numericRating = Number(rating);
   if (!Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) {
     return res.status(400).json({ error: 'Rating must be an integer between 1 and 5' });
   }
 
-  const existing = db.prepare('SELECT * FROM orders WHERE order_id = ?').get(req.params.orderId);
+  const existing = await dbGet('SELECT * FROM orders WHERE order_id = ?', [req.params.orderId]);
   if (!existing) {
     return res.status(404).json({ error: 'Order not found' });
   }
@@ -168,34 +174,37 @@ router.post('/:orderId/review', optionalAuth, (req, res) => {
   const reviewId = `rev-${Date.now()}`;
   const buyerName = req.user?.name || existing.customer_name || 'KrishiSetu Buyer';
 
-  db.prepare(`
-    INSERT INTO reviews (id, order_id, product_id, farmer_id, buyer_id, buyer_name, rating, comment)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(order_id) DO UPDATE SET
-      rating = excluded.rating,
-      comment = excluded.comment
-  `).run(
-    reviewId,
-    existing.order_id,
-    existing.product_id,
-    existing.seller_id,
-    req.user?.id || existing.buyer_id,
-    buyerName,
-    numericRating,
-    String(comment || '').trim().slice(0, 400)
+  await dbRun(
+    `INSERT INTO reviews (id, order_id, product_id, farmer_id, buyer_id, buyer_name, rating, comment)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (order_id) DO UPDATE SET
+       rating = EXCLUDED.rating,
+       comment = EXCLUDED.comment`,
+    [
+      reviewId,
+      existing.order_id,
+      existing.product_id,
+      existing.seller_id,
+      req.user?.id || existing.buyer_id,
+      buyerName,
+      numericRating,
+      String(comment || '').trim().slice(0, 400)
+    ]
   );
 
-  broadcastMarketEvent({ type: 'marketplace_sync', entity: 'orders' });
-  res.status(201).json({
-    order: fetchOrderById(req.params.orderId),
-    orders: fetchAllOrders(),
-    products: fetchProductsWithRatings()
-  });
-});
+  const [order, orders, products] = await Promise.all([
+    fetchOrderById(req.params.orderId),
+    fetchAllOrders(),
+    fetchProductsWithRatings()
+  ]);
 
-router.post('/:orderId/cancel', optionalAuth, (req, res) => {
+  broadcastMarketEvent({ type: 'marketplace_sync', entity: 'orders' });
+  res.status(201).json({ order, orders, products });
+}));
+
+router.post('/:orderId/cancel', optionalAuth, asyncRoute(async (req, res) => {
   const { reason = 'Cancelled by user', cancelledBy } = req.body || {};
-  const existing = db.prepare('SELECT * FROM orders WHERE order_id = ?').get(req.params.orderId);
+  const existing = await dbGet('SELECT * FROM orders WHERE order_id = ?', [req.params.orderId]);
 
   if (!existing) {
     return res.status(404).json({ error: 'Order not found' });
@@ -219,51 +228,40 @@ router.post('/:orderId/cancel', optionalAuth, (req, res) => {
     resolvedCancelledBy = isSeller ? 'seller' : 'buyer';
   }
 
-  const cancelledAt = new Date().toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+  const cancelledAt = formatIstTimestamp();
 
-  const restoreStock = db.prepare(`
-    UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?
-  `);
-
-  try {
-    db.exec('BEGIN TRANSACTION');
-
-    db.prepare(`
-      UPDATE orders
-      SET status = 'cancelled',
-          cancellation_reason = ?,
-          cancelled_by = ?,
-          cancelled_at = ?
-      WHERE order_id = ?
-    `).run(
-      String(reason || 'Cancelled by user').trim(),
-      resolvedCancelledBy,
-      cancelledAt,
-      existing.order_id
+  await withTransaction(async (tx) => {
+    await tx.run(
+      `UPDATE orders
+       SET status = 'cancelled',
+           cancellation_reason = ?,
+           cancelled_by = ?,
+           cancelled_at = ?
+       WHERE order_id = ?`,
+      [
+        String(reason || 'Cancelled by user').trim(),
+        resolvedCancelledBy,
+        cancelledAt,
+        existing.order_id
+      ]
     );
 
     if (existing.product_id && Number(existing.quantity) > 0) {
-      restoreStock.run(Number(existing.quantity), existing.product_id);
+      await tx.run(
+        'UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?',
+        [Number(existing.quantity), existing.product_id]
+      );
     }
+  });
 
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    return res.status(500).json({ error: err.message || 'Failed to cancel order' });
-  }
-
-  const order = fetchOrderById(existing.order_id);
-  const orders = fetchAllOrders();
-  const products = fetchProductsWithRatings();
+  const [order, orders, products] = await Promise.all([
+    fetchOrderById(existing.order_id),
+    fetchAllOrders(),
+    fetchProductsWithRatings()
+  ]);
 
   broadcastMarketEvent({ type: 'marketplace_sync', entity: 'orders' });
   res.json({ order, orders, products });
-});
+}));
 
 export default router;

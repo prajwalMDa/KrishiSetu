@@ -1,11 +1,17 @@
 import express from 'express';
-import { db, mapProductRow, fetchProductsWithRatings } from '../db.js';
+import {
+  dbGet,
+  dbRun,
+  asyncRoute,
+  mapProductRow,
+  fetchProductsWithRatings
+} from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { broadcastMarketEvent } from '../services/wsHub.js';
 
 const router = express.Router();
 
-router.get('/', (req, res) => {
+router.get('/', asyncRoute(async (req, res) => {
   const { search = '', category = 'All', produceType = 'All', maxPrice, sort = 'recommended' } = req.query;
 
   const conditions = [];
@@ -41,20 +47,20 @@ router.get('/', (req, res) => {
   if (sort === 'stock_desc') orderBy = 'stock_quantity DESC';
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-  const products = fetchProductsWithRatings(whereClause, params, orderBy);
+  const products = await fetchProductsWithRatings(whereClause, params, orderBy);
 
   res.json({ products });
-});
+}));
 
-router.get('/:id', (req, res) => {
-  const [product] = fetchProductsWithRatings('WHERE id = ?', [req.params.id]);
+router.get('/:id', asyncRoute(async (req, res) => {
+  const [product] = await fetchProductsWithRatings('WHERE id = ?', [req.params.id]);
   if (!product) {
     return res.status(404).json({ error: 'Produce listing not found' });
   }
   res.json({ product });
-});
+}));
 
-router.post('/', optionalAuth, (req, res) => {
+router.post('/', optionalAuth, asyncRoute(async (req, res) => {
   const body = req.body || {};
   const {
     cropName,
@@ -81,37 +87,38 @@ router.post('/', optionalAuth, (req, res) => {
   const resolvedFarmerId = req.user?.id || farmerId || 'farm-101';
   const resolvedFarmerName = req.user?.name || farmerName || 'Raghavendra Kulkarni';
 
-  db.prepare(`
-    INSERT INTO products (
+  await dbRun(
+    `INSERT INTO products (
       id, farmer_id, farmer_name, farmer_locality, farmer_verified,
       crop_name, category, price_per_unit, unit, stock_quantity,
       harvest_date, produce_type, image_url, description, pickup_location, delivery_available
-    ) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    id,
-    resolvedFarmerId,
-    resolvedFarmerName,
-    farmerLocality,
-    String(cropName).trim(),
-    String(category),
-    Number(pricePerUnit),
-    String(unit),
-    Number(stockQuantity),
-    String(harvestDate),
-    produceType === 'organic' ? 'organic' : 'conventional',
-    String(imageUrl),
-    String(description),
-    String(pickupLocation),
-    deliveryAvailable ? 1 : 0
+    ) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      resolvedFarmerId,
+      resolvedFarmerName,
+      farmerLocality,
+      String(cropName).trim(),
+      String(category),
+      Number(pricePerUnit),
+      String(unit),
+      Number(stockQuantity),
+      String(harvestDate),
+      produceType === 'organic' ? 'organic' : 'conventional',
+      String(imageUrl),
+      String(description),
+      String(pickupLocation),
+      deliveryAvailable ? 1 : 0
+    ]
   );
 
-  const created = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+  const created = await dbGet('SELECT * FROM products WHERE id = ?', [id]);
   broadcastMarketEvent({ type: 'marketplace_sync', entity: 'products' });
   res.status(201).json({ product: mapProductRow(created) });
-});
+}));
 
-router.patch('/:id', optionalAuth, (req, res) => {
-  const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+router.patch('/:id', optionalAuth, asyncRoute(async (req, res) => {
+  const existing = await dbGet('SELECT * FROM products WHERE id = ?', [req.params.id]);
   if (!existing) {
     return res.status(404).json({ error: 'Produce listing not found' });
   }
@@ -127,26 +134,27 @@ router.patch('/:id', optionalAuth, (req, res) => {
     cropName = existing.crop_name
   } = req.body || {};
 
-  db.prepare(`
-    UPDATE products
-    SET crop_name = ?, price_per_unit = ?, stock_quantity = ?, harvest_date = ?, description = ?
-    WHERE id = ?
-  `).run(
-    String(cropName),
-    Number(pricePerUnit),
-    Math.max(0, Number(stockQuantity)),
-    String(harvestDate),
-    String(description),
-    req.params.id
+  await dbRun(
+    `UPDATE products
+     SET crop_name = ?, price_per_unit = ?, stock_quantity = ?, harvest_date = ?, description = ?
+     WHERE id = ?`,
+    [
+      String(cropName),
+      Number(pricePerUnit),
+      Math.max(0, Number(stockQuantity)),
+      String(harvestDate),
+      String(description),
+      req.params.id
+    ]
   );
 
-  const updated = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+  const updated = await dbGet('SELECT * FROM products WHERE id = ?', [req.params.id]);
   broadcastMarketEvent({ type: 'marketplace_sync', entity: 'products' });
   res.json({ product: mapProductRow(updated) });
-});
+}));
 
-router.delete('/:id', optionalAuth, (req, res) => {
-  const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+router.delete('/:id', optionalAuth, asyncRoute(async (req, res) => {
+  const existing = await dbGet('SELECT * FROM products WHERE id = ?', [req.params.id]);
   if (!existing) {
     return res.status(404).json({ error: 'Produce listing not found' });
   }
@@ -154,9 +162,9 @@ router.delete('/:id', optionalAuth, (req, res) => {
     return res.status(403).json({ error: 'You can only archive your own harvest listings' });
   }
 
-  db.prepare('DELETE FROM products WHERE id = ?').run(req.params.id);
+  await dbRun('DELETE FROM products WHERE id = ?', [req.params.id]);
   broadcastMarketEvent({ type: 'marketplace_sync', entity: 'products' });
   res.json({ deleted: true, id: req.params.id });
-});
+}));
 
 export default router;

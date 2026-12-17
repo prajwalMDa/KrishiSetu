@@ -1,4 +1,4 @@
-import { db, mapProductRow, mapOrderRow } from '../db.js';
+import { dbAll, dbGet, mapProductRow, mapOrderRow } from '../db.js';
 import { KARNATAKA_REGIONS, MANDI_CATALOG, getMandiSummaries } from './mandiEngine.js';
 
 function extractLastUserText(messages = []) {
@@ -68,7 +68,7 @@ function findMentionedCrops(q) {
   });
 }
 
-export function generateBuiltInReply({ messages = [], language = 'en', user = null }) {
+export async function generateBuiltInReply({ messages = [], language = 'en', user = null }) {
   const rawQuery = extractLastUserText(messages);
   const q = rawQuery.toLowerCase();
   const isKn = language === 'kn' || /[\u0C80-\u0CFF]/.test(rawQuery);
@@ -77,9 +77,10 @@ export function generateBuiltInReply({ messages = [], language = 'en', user = nu
   const orderIdMatch = rawQuery.match(/ORD-[A-Z0-9-]+/i);
   if (orderIdMatch || /\b(order|orders|track|tracking|status|dispatch|delivery|pickup)\b|ಆರ್ಡರ್|ಸ್ಥಿತಿ/i.test(q)) {
     if (orderIdMatch) {
-      const row = db
-        .prepare('SELECT * FROM orders WHERE UPPER(order_id) = UPPER(?)')
-        .get(orderIdMatch[0].trim());
+      const row = await dbGet(
+        'SELECT * FROM orders WHERE UPPER(order_id) = UPPER(?)',
+        [orderIdMatch[0].trim()]
+      );
       if (row) {
         const o = mapOrderRow(row);
         return isKn
@@ -92,11 +93,10 @@ export function generateBuiltInReply({ messages = [], language = 'en', user = nu
     }
 
     if (user) {
-      const rows = db
-        .prepare(
-          'SELECT * FROM orders WHERE seller_id = ? OR buyer_id = ? OR buyer_email = ? ORDER BY created_at DESC LIMIT 5'
-        )
-        .all(user.id, user.id, user.email || '');
+      const rows = await dbAll(
+        'SELECT * FROM orders WHERE seller_id = ? OR buyer_id = ? OR buyer_email = ? ORDER BY created_at DESC LIMIT 5',
+        [user.id, user.id, user.email || '']
+      );
       if (rows.length > 0) {
         const lines = rows.map((r) => {
           const o = mapOrderRow(r);
@@ -125,12 +125,12 @@ export function generateBuiltInReply({ messages = [], language = 'en', user = nu
   ) {
     return isKn
       ? 'ಕೃಷಿಸೇತು ರೈತರ ಪೋರ್ಟಲ್ ಮಾರ್ಗದರ್ಶಿ:\n• ಬೆಳೆ ಪ್ರಕಟಿಸಲು: Farmer Portal (/sell) → "+ Add Harvest" ಕ್ಲಿಕ್ ಮಾಡಿ, ಬೆಳೆ ಹೆಸರು, ಬೆಲೆ, ದಾಸ್ತಾನು ಮತ್ತು ಫೋಟೋ ಸೇರಿಸಿ ಪ್ರಕಟಿಸಿ.\n• ಶೂನ್ಯ ದಲ್ಲಾಳಿ: ಶೇ.೧೦೦ ರಷ್ಟು ಬೆಲೆ ನೇರವಾಗಿ ರೈತರಿಗೆ ತಲುಪುತ್ತದೆ.\n• ಭೂಮಿ RTC / KYC: "Land KYC" ಟ್ಯಾಬ್‌ನಲ್ಲಿ ನಿಮ್ಮ RTC ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಬಹುದು.\n• ಕಿಸಾನ್ ಸಹಾಯವಾಣಿ: 1800-425-3553.'
-      : 'KrishiSetu Farmer & Platform Guide:\n• Publish Produce: Open Farmer Portal (/sell) → "+ Add Harvest", enter crop details/price/stock, upload a photo, and publish.\n• Dual Trade Account: Any signed-in account can both buy crops and sell harvests with isolated inventory and orders.\n• Zero Brokerage: 100% of the listed price goes directly to the farmer (Cash/UPI on handover).\n• Kisan Helpdesk: 1800-425-3553 (helpdesk@krishisetu.karnataka.gov.in).';
+      : 'KrishiSetu Farmer & Platform Guide:\n• Publish Produce: Open Farmer Portal (/sell) → "+ Add Harvest", enter crop details/price/stock, upload a photo, and publish.\n• Dual Trade Account: Any signed-in account can both buy crops and sell harvests with isolated inventory and orders.\n• Zero Brokerage: 100% of the listed price goes directly to the farmer (Cash/UPI on handover).\n• Kisan Helpdesk: 1800-425-3553 (krishisetu.helpdesk@gmail.com).';
   }
 
   // 3. Buy Marketplace Produce / Organic Listings
   if (/\b(buy|marketplace|organic|available to buy|listings|farmers selling|stock|shop|produce)\b|ಖರೀದ|ಸಾವಯವ/i.test(q) && !/\bmandi\b|ಮಂಡಿ/i.test(q)) {
-    const rows = db.prepare('SELECT * FROM products WHERE stock_quantity > 0 ORDER BY created_at DESC').all();
+    const rows = await dbAll('SELECT * FROM products WHERE stock_quantity > 0 ORDER BY created_at DESC');
     let items = rows.map(mapProductRow);
     const mentionedCrops = findMentionedCrops(q);
 

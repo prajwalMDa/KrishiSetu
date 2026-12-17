@@ -1,6 +1,6 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import { db } from '../db.js';
+import { dbGet, dbRun, asyncRoute } from '../db.js';
 import { authenticateToken, signAuthToken } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -17,7 +17,7 @@ function sanitizeUser(row) {
   };
 }
 
-router.post('/register', (req, res) => {
+router.post('/register', asyncRoute(async (req, res) => {
   const { name, email, password, role = 'consumer', locality = 'Bengaluru, Karnataka', rtcParcel = null } = req.body || {};
 
   if (!name || !email || !password) {
@@ -27,7 +27,7 @@ router.post('/register', (req, res) => {
   const normalizedRole = ['consumer', 'farmer', 'admin'].includes(role) ? role : 'consumer';
   const normalizedEmail = String(email).trim().toLowerCase();
 
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
+  const existing = await dbGet('SELECT id FROM users WHERE email = ?', [normalizedEmail]);
   if (existing) {
     return res.status(409).json({ error: 'An account with this email or mobile already exists' });
   }
@@ -35,19 +35,20 @@ router.post('/register', (req, res) => {
   const id = `${normalizedRole === 'farmer' ? 'farm' : 'user'}-${Date.now()}`;
   const passwordHash = bcrypt.hashSync(String(password), 10);
 
-  db.prepare(`
-    INSERT INTO users (id, name, email, password_hash, role, locality, rtc_parcel, verified)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-  `).run(id, String(name).trim(), normalizedEmail, passwordHash, normalizedRole, locality, rtcParcel);
+  await dbRun(
+    `INSERT INTO users (id, name, email, password_hash, role, locality, rtc_parcel, verified)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
+    [id, String(name).trim(), normalizedEmail, passwordHash, normalizedRole, locality, rtcParcel]
+  );
 
-  const created = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  const created = await dbGet('SELECT * FROM users WHERE id = ?', [id]);
   const user = sanitizeUser(created);
   const token = signAuthToken(user);
 
   res.status(201).json({ token, user });
-});
+}));
 
-router.post('/login', (req, res) => {
+router.post('/login', asyncRoute(async (req, res) => {
   const { email, password, role } = req.body || {};
 
   if (!email || !password) {
@@ -55,7 +56,7 @@ router.post('/login', (req, res) => {
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
-  const row = db.prepare('SELECT * FROM users WHERE email = ?').get(normalizedEmail);
+  const row = await dbGet('SELECT * FROM users WHERE email = ?', [normalizedEmail]);
 
   if (!row) {
     return res.status(401).json({ error: 'Invalid credentials' });
@@ -66,9 +67,8 @@ router.post('/login', (req, res) => {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
 
-  // Allow demo role switching during login if explicitly specified
   if (role && ['consumer', 'farmer', 'admin'].includes(role) && role !== row.role) {
-    db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, row.id);
+    await dbRun('UPDATE users SET role = ? WHERE id = ?', [role, row.id]);
     row.role = role;
   }
 
@@ -76,14 +76,14 @@ router.post('/login', (req, res) => {
   const token = signAuthToken(user);
 
   res.json({ token, user });
-});
+}));
 
-router.get('/me', authenticateToken, (req, res) => {
-  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+router.get('/me', authenticateToken, asyncRoute(async (req, res) => {
+  const row = await dbGet('SELECT * FROM users WHERE id = ?', [req.user.id]);
   if (!row) {
     return res.status(404).json({ error: 'User not found' });
   }
   res.json({ user: sanitizeUser(row) });
-});
+}));
 
 export default router;

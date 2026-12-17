@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.142",
+    "@neondatabase/serverless": "^1.2.2",
     "ai": "^7.1.7",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",

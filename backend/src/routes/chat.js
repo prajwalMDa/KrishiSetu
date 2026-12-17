@@ -10,7 +10,7 @@ import {
 } from 'ai';
 import { google } from '@ai-sdk/google';
 import { z } from 'zod';
-import { db, mapProductRow, mapOrderRow } from '../db.js';
+import { dbAll, dbGet, mapProductRow, mapOrderRow } from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { generateBuiltInReply } from '../services/krishiAssistant.js';
 import {
@@ -132,7 +132,7 @@ function buildKrishiAgent({ model, language = 'en', user = null }) {
           maxPrice: z.number().optional().describe('Maximum price per unit in INR')
         }),
         execute: async ({ query, category, produceType, maxPrice }) => {
-          const rows = db.prepare('SELECT * FROM products WHERE stock_quantity > 0 ORDER BY created_at DESC').all();
+          const rows = await dbAll('SELECT * FROM products WHERE stock_quantity > 0 ORDER BY created_at DESC');
           let items = rows.map(mapProductRow);
 
           if (query) {
@@ -180,9 +180,10 @@ function buildKrishiAgent({ model, language = 'en', user = null }) {
         }),
         execute: async ({ orderId }) => {
           if (orderId) {
-            const row = db
-              .prepare('SELECT * FROM orders WHERE UPPER(order_id) = UPPER(?)')
-              .get(orderId.trim());
+            const row = await dbGet(
+              'SELECT * FROM orders WHERE UPPER(order_id) = UPPER(?)',
+              [orderId.trim()]
+            );
             if (!row) {
               return { found: false, message: `No order found matching ${orderId}` };
             }
@@ -208,11 +209,10 @@ function buildKrishiAgent({ model, language = 'en', user = null }) {
             };
           }
 
-          const rows = db
-            .prepare(
-              'SELECT * FROM orders WHERE seller_id = ? OR buyer_id = ? OR buyer_email = ? ORDER BY created_at DESC LIMIT 8'
-            )
-            .all(user.id, user.id, user.email || '');
+          const rows = await dbAll(
+            'SELECT * FROM orders WHERE seller_id = ? OR buyer_id = ? OR buyer_email = ? ORDER BY created_at DESC LIMIT 8',
+            [user.id, user.id, user.email || '']
+          );
           return {
             found: rows.length > 0,
             orders: rows.map((r) => {
@@ -253,7 +253,7 @@ function createBuiltInTextStream(replyText) {
  */
 async function resolveStreamWithFallback({ llmStream, messages, language, user }) {
   if (!llmStream) {
-    return createBuiltInTextStream(generateBuiltInReply({ messages, language, user }));
+    return createBuiltInTextStream(await generateBuiltInReply({ messages, language, user }));
   }
 
   const reader = llmStream.getReader();
@@ -264,7 +264,7 @@ async function resolveStreamWithFallback({ llmStream, messages, language, user }
       const { done, value } = await reader.read();
       if (done) {
         if (buffered.length === 0) {
-          return createBuiltInTextStream(generateBuiltInReply({ messages, language, user }));
+          return createBuiltInTextStream(await generateBuiltInReply({ messages, language, user }));
         }
         return new ReadableStream({
           start(controller) {
@@ -276,7 +276,7 @@ async function resolveStreamWithFallback({ llmStream, messages, language, user }
 
       if (value?.type === 'error') {
         await reader.cancel().catch(() => {});
-        return createBuiltInTextStream(generateBuiltInReply({ messages, language, user }));
+        return createBuiltInTextStream(await generateBuiltInReply({ messages, language, user }));
       }
 
       buffered.push(value);
@@ -306,7 +306,7 @@ async function resolveStreamWithFallback({ llmStream, messages, language, user }
     }
   } catch {
     await reader.cancel().catch(() => {});
-    return createBuiltInTextStream(generateBuiltInReply({ messages, language, user }));
+    return createBuiltInTextStream(await generateBuiltInReply({ messages, language, user }));
   }
 }
 
