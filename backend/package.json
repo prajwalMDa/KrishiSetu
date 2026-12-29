@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test test/api.test.js"
+    "test": "node --test test/api.test.js",
+    "backup:sqlite": "node src/scripts/syncNeonToSqlite.js",
+    "backup:watch": "node src/scripts/syncNeonToSqlite.js --watch"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.142",
