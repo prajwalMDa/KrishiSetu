@@ -263,3 +263,30 @@ export async function createRazorpayRefund({ paymentId, amountPaise = null, note
     gatewaySynced: false
   };
 }
+
+/**
+ * Fetches the live refund status ('pending' | 'processed' | 'failed') from Razorpay API.
+ */
+export async function fetchRazorpayRefundStatus(refundId) {
+  const { configured, keyId, keySecret } = getRazorpayConfig();
+  if (!configured || !refundId || String(refundId).startsWith('rfnd_ka_')) {
+    return null;
+  }
+
+  try {
+    const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
+    const response = await fetch(`https://api.razorpay.com/v1/refunds/${encodeURIComponent(refundId)}`, {
+      method: 'GET',
+      headers: { Authorization: authHeader },
+      signal: AbortSignal.timeout(4000)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data?.status) {
+      return data.status;
+    }
+  } catch {
+    // Ignore transient lookup failures so orders endpoint remains resilient
+  }
+
+  return null;
+}

@@ -22,8 +22,12 @@ export const OrderStatusCell = ({ order, t }) => {
         )}
         {(order.paymentStatus === 'refunded' || order.refundStatus) && (
           <div className="small fw-semibold text-success d-inline-flex align-items-center gap-1 mt-1">
-            <RotateCcw size={12} />
-            <span>{t.refundBadge24h || 'Refund initiated (within 24 hrs)'}</span>
+            {order.refundStatus === 'processed' ? <CheckCircle2 size={13} /> : <RotateCcw size={12} />}
+            <span>
+              {order.refundStatus === 'processed'
+                ? t.refundSuccessBadge || 'Refund Successful'
+                : t.refundBadge24h || 'Refund initiated (within 24 hrs)'}
+            </span>
           </div>
         )}
       </div>
@@ -150,6 +154,7 @@ export const CancelOrderModal = ({
 
   if (refundReceipt) {
     const refundedAmt = Number(refundReceipt.refundAmount ?? order.totalPrice ?? 0).toFixed(2);
+    const isProcessed = refundReceipt.refundStatus === 'processed';
     return (
       <div
         role="dialog"
@@ -208,12 +213,19 @@ export const CancelOrderModal = ({
               }}
             >
               <div className="fw-bold text-success d-flex align-items-center gap-2 mb-1">
-                <Clock size={17} />
-                <span>{t.refundHeadline || 'Your cash will be refunded within 24 hours.'}</span>
+                {isProcessed ? <CheckCircle2 size={17} /> : <Clock size={17} />}
+                <span>
+                  {isProcessed
+                    ? t.refundSuccessHeadline || 'Refund Successful — Processed by Razorpay'
+                    : t.refundHeadline || 'Your cash will be refunded within 24 hours.'}
+                </span>
               </div>
               <p className="small text-muted mb-0">
-                {t.refundSubDesc ||
-                  'The full refund has been initiated back to your original Razorpay payment method (UPI, Card, or Netbanking).'}
+                {isProcessed
+                  ? t.refundSuccessDesc ||
+                    'Razorpay has processed your refund back to your original payment method.'
+                  : t.refundSubDesc ||
+                    'The full refund has been initiated back to your original Razorpay payment method (UPI, Card, or Netbanking).'}
               </p>
             </div>
 

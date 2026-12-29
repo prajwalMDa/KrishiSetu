@@ -58,6 +58,7 @@ export const OrderTrackingModal = ({
   const isCancelled = order.status === 'cancelled';
   const isPaidOnline = order.paymentStatus === 'paid';
   const isRefunded = order.paymentStatus === 'refunded' || Boolean(order.refundStatus);
+  const isRefundProcessed = order.refundStatus === 'processed';
   const stageIndex =
     order.status === 'pending'
       ? 0
@@ -151,7 +152,7 @@ export const OrderTrackingModal = ({
   ${
     isRefunded
       ? `<div style="margin-top:16px; padding:12px; border:1px solid #86efac; background:#f0fdf4; border-radius:8px; font-size:13px; color:#14532d;">
-           <strong>Refund Initiated (Within 24 Hours)</strong><br/>
+           <strong>${isRefundProcessed ? 'Refund Successful — Processed by Razorpay' : 'Refund Initiated (Within 24 Hours)'}</strong><br/>
            Amount: ₹${escapeHtml(order.refundAmount ?? order.totalPrice)} • Refund Ref: ${escapeHtml(order.refundId || 'Processing')}
          </div>`
       : isPaidOnline
@@ -294,8 +295,12 @@ export const OrderTrackingModal = ({
                 {isRefunded && (
                   <div className="p-3 rounded-3 border border-success border-opacity-50 bg-success bg-opacity-10 small">
                     <div className="fw-bold text-success d-flex align-items-center gap-2 mb-1">
-                      <Clock size={15} />
-                      <span>{t.refundHeadline || 'Your cash will be refunded within 24 hours.'}</span>
+                      {isRefundProcessed ? <Check size={16} /> : <Clock size={15} />}
+                      <span>
+                        {isRefundProcessed
+                          ? t.refundSuccessHeadline || 'Refund Successful — Processed by Razorpay'
+                          : t.refundHeadline || 'Your cash will be refunded within 24 hours.'}
+                      </span>
                     </div>
                     <div className="text-muted">
                       ₹{Number(order.refundAmount ?? order.totalPrice ?? 0).toFixed(2)} • {t.refundRefLabel || 'Refund Ref:'}{' '}

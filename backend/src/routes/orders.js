@@ -13,7 +13,8 @@ import { broadcastMarketEvent } from '../services/wsHub.js';
 import {
   verifyRazorpaySignature,
   ensureRazorpayPaymentCaptured,
-  createRazorpayRefund
+  createRazorpayRefund,
+  fetchRazorpayRefundStatus
 } from '../services/razorpay.js';
 
 const router = express.Router();
@@ -27,7 +28,35 @@ function formatIstTimestamp() {
 }
 
 router.get('/', asyncRoute(async (_req, res) => {
-  res.json({ orders: await fetchAllOrders() });
+  const orders = await fetchAllOrders();
+  const pendingRefundOrders = orders.filter(
+    (o) =>
+      o.paymentStatus === 'refunded' &&
+      o.refundId &&
+      !String(o.refundId).startsWith('rfnd_ka_') &&
+      o.refundStatus !== 'processed'
+  );
+
+  if (pendingRefundOrders.length > 0) {
+    let anyUpdated = false;
+    await Promise.all(
+      pendingRefundOrders.slice(0, 8).map(async (order) => {
+        const liveStatus = await fetchRazorpayRefundStatus(order.refundId);
+        if (liveStatus && liveStatus !== order.refundStatus) {
+          await dbRun('UPDATE orders SET refund_status = ? WHERE order_id = ?', [
+            liveStatus,
+            order.orderId
+          ]);
+          anyUpdated = true;
+        }
+      })
+    );
+    if (anyUpdated) {
+      return res.json({ orders: await fetchAllOrders() });
+    }
+  }
+
+  res.json({ orders });
 }));
 
 router.post('/', optionalAuth, asyncRoute(async (req, res) => {
