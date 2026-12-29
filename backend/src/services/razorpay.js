@@ -47,6 +47,7 @@ export async function createRazorpayOrder({ amountPaise, receipt, notes = {} }) 
     body: JSON.stringify({
       amount: normalizedAmount,
       currency: 'INR',
+      payment_capture: 1,
       receipt: String(receipt || `rcpt_${Date.now()}`).slice(0, 40),
       notes
     })
@@ -182,6 +183,33 @@ export function verifyRazorpaySignature({ razorpayOrderId, razorpayPaymentId, ra
   }
 
   return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
+
+/**
+ * Ensures an authorized Razorpay payment is captured so it reflects under Collected Amount and is immediately refundable.
+ */
+export async function ensureRazorpayPaymentCaptured({ paymentId, amountPaise }) {
+  const { configured, keyId, keySecret } = getRazorpayConfig();
+  if (!configured || !paymentId) return false;
+
+  try {
+    const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
+    const response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/capture`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: authHeader
+      },
+      body: JSON.stringify({
+        amount: Math.round(Number(amountPaise)),
+        currency: 'INR'
+      }),
+      signal: AbortSignal.timeout(5000)
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 /**

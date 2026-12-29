@@ -12,6 +12,7 @@ import {
   getRazorpayConfig,
   createRazorpayOrder,
   createRazorpayPaymentLink,
+  ensureRazorpayPaymentCaptured,
   verifyRazorpaySignature
 } from '../services/razorpay.js';
 
@@ -186,6 +187,13 @@ router.post('/razorpay/verify', optionalAuth, asyncRoute(async (req, res) => {
       : [];
 
   for (const id of targetIds) {
+    const existing = await dbGet('SELECT total_price FROM orders WHERE order_id = ?', [id]);
+    if (existing && Number(existing.total_price || 0) >= 1) {
+      await ensureRazorpayPaymentCaptured({
+        paymentId: razorpayPaymentId,
+        amountPaise: Math.round(Number(existing.total_price) * 100)
+      });
+    }
     await dbRun(
       `UPDATE orders
        SET payment_method = 'razorpay',

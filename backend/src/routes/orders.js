@@ -10,7 +10,11 @@ import {
 } from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { broadcastMarketEvent } from '../services/wsHub.js';
-import { verifyRazorpaySignature, createRazorpayRefund } from '../services/razorpay.js';
+import {
+  verifyRazorpaySignature,
+  ensureRazorpayPaymentCaptured,
+  createRazorpayRefund
+} from '../services/razorpay.js';
 
 const router = express.Router();
 
@@ -58,6 +62,16 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
       return res.status(400).json({ error: 'Razorpay payment signature verification failed' });
     }
     normalizedPaymentStatus = 'paid';
+    const expectedSubtotalPaise = Math.round(
+      items.reduce((sum, item) => sum + Math.max(1, Number(item.quantity || 1)) * Number(item.product?.pricePerUnit || 0), 0) * 100
+    );
+    const deliveryPaise = fulfillment === 'pickup' ? 0 : 5000;
+    if (expectedSubtotalPaise + deliveryPaise >= 100) {
+      await ensureRazorpayPaymentCaptured({
+        paymentId: razorpayPaymentId,
+        amountPaise: expectedSubtotalPaise + deliveryPaise
+      });
+    }
   }
 
   const resolvedBuyerId = buyerId || req.user?.id || null;
