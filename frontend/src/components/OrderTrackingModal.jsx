@@ -10,11 +10,11 @@ import {
   Star,
   MapPin,
   Receipt,
-  CreditCard
+  CreditCard,
+  Wallet
 } from 'lucide-react';
 import { localizeCrop, localizeUnit } from '../data/translations';
 import { useModalBehavior } from '../hooks/useModalBehavior';
-import { UpiQrCard } from './UpiQrCard';
 import { api } from '../api/client';
 import { openRazorpayCheckout } from '../utils/razorpay';
 
@@ -135,9 +135,8 @@ export const OrderTrackingModal = ({
            <strong>Paid Online via Razorpay</strong><br/>
            Payment ID: ${escapeHtml(order.razorpayPaymentId || 'Verified')}${order.razorpayOrderId ? ` • Razorpay Order: ${escapeHtml(order.razorpayOrderId)}` : ''}
          </div>`
-      : `<div style="margin-top:16px; display:flex; align-items:center; gap:14px;">
-           <img src="${escapeHtml(window.location.origin)}/upi-qr.png" alt="UPI QR" style="width:110px; height:110px; border:1px solid #dce5de; border-radius:8px; padding:4px;" />
-           <div class="meta">Direct Settlement via Google Pay / UPI QR or Cash on Handover</div>
+      : `<div style="margin-top:16px; padding:12px; border:1px solid #dce5de; background:#f8faf8; border-radius:8px; font-size:13px; color:#334155;">
+           <strong>Settlement Mode:</strong> Cash on Handover (Payable upon delivery or farm gate pickup)
          </div>`
   }
   <div class="footer">KrishiSetu Karnataka Direct Farm Settlement • Helpdesk: krishisetu.helpdesk@gmail.com</div>
@@ -308,7 +307,7 @@ export const OrderTrackingModal = ({
             </div>
           </div>
 
-          {/* Payment status / Razorpay Checkout / UPI fallback */}
+          {/* Payment status / Razorpay Checkout / Cash on Handover summary */}
           {!isCancelled && (
             <div className="mb-3">
               {isPaidOnline ? (
@@ -328,9 +327,19 @@ export const OrderTrackingModal = ({
                   )}
                 </div>
               ) : (
-                <>
+                <div className="modal-surface-muted p-3 rounded-3 small">
+                  <div className="d-flex justify-content-between align-items-center mb-1">
+                    <span className="fw-semibold text-success d-flex align-items-center gap-2">
+                      <Wallet size={15} />
+                      <span>{t.codOptionTitle}</span>
+                    </span>
+                    <strong className="text-success fs-6">₹{Number(order.totalPrice || 0).toFixed(2)}</strong>
+                  </div>
+                  <div className="text-muted" style={{ fontSize: '0.8rem' }}>
+                    {t.codOptionDesc}
+                  </div>
                   {razorpayConfigured && canReview && (
-                    <div className="mb-2">
+                    <div className="mt-2 pt-2 border-top" style={{ borderColor: 'var(--glass-border-darker)' }}>
                       <button
                         type="button"
                         className="btn btn-glass-primary w-100 d-flex align-items-center justify-content-center gap-2 fw-semibold"
@@ -347,13 +356,7 @@ export const OrderTrackingModal = ({
                       {paymentError && <div className="text-danger small mt-1">{paymentError}</div>}
                     </div>
                   )}
-                  <UpiQrCard
-                    orderId={order.orderId}
-                    amount={order.totalPrice}
-                    compact
-                    t={t}
-                  />
-                </>
+                </div>
               )}
             </div>
           )}

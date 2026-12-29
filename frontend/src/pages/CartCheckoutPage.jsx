@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, CheckCircle2, ShoppingBag, CreditCard, Wallet } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { UpiQrCard } from '../components/UpiQrCard';
 import { api } from '../api/client';
 import { openRazorpayCheckout } from '../utils/razorpay';
 
@@ -239,7 +238,16 @@ export const CartCheckoutPage = () => {
                 )}
               </div>
             ) : (
-              <UpiQrCard orderId={confirmedOrderId} amount={confirmedTotal} t={t} />
+              <div className="modal-surface-muted p-3 rounded-3 text-start border border-success border-opacity-25">
+                <div className="d-flex align-items-center justify-content-between mb-1">
+                  <span className="fw-bold text-success d-flex align-items-center gap-2">
+                    <Wallet size={17} />
+                    <span>{t.codOptionTitle}</span>
+                  </span>
+                  <strong className="text-success fs-5">₹{Number(confirmedTotal || 0).toFixed(2)}</strong>
+                </div>
+                <p className="text-muted small mb-0">{t.codOptionDesc}</p>
+              </div>
             )}
           </div>
 
