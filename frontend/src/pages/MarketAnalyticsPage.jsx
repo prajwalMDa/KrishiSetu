@@ -145,8 +145,8 @@ export const MarketAnalyticsPage = () => {
         />
       </div>
 
-      {/* Clean Benchmark Table */}
-      <div className="glass-panel p-3 p-md-4">
+      {/* Clean Benchmark Table (Desktop & Tablet only; mobile keeps focused live candlestick view) */}
+      <div className="glass-panel p-3 p-md-4 d-none d-md-block">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
           <h5 className="fw-bold mb-0" style={{ color: 'var(--color-primary-dark)' }}>
             {t.benchmarkTableTitle} ({summaries.length})
