@@ -5,14 +5,11 @@ import {
   Mail,
   User,
   Smartphone,
-  ShieldCheck,
   KeyRound,
   Eye,
   EyeOff,
   ArrowLeft,
-  CheckCircle2,
   MapPin,
-  Sprout,
   RefreshCw
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -249,71 +246,7 @@ export const AuthPage = () => {
 
   return (
     <div className="container py-4 py-md-5">
-      <div className="row justify-content-center align-items-stretch g-4 mx-auto" style={{ maxWidth: '960px' }}>
-        {/* Left Brand & Security Highlights */}
-        <div className="col-lg-5 d-none d-lg-flex">
-          <div className="glass-panel p-4 p-xl-5 d-flex flex-column justify-content-between w-100">
-            <div>
-              <div className="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill small fw-bold mb-3 bg-success bg-opacity-10 text-success border border-success border-opacity-25">
-                <ShieldCheck size={15} />
-                <span>{t.authBadge}</span>
-              </div>
-              <h2 className="fw-bold mb-3" style={{ color: 'var(--color-primary-dark)' }}>
-                {t.authHeroHeading || 'Direct Karnataka Farm & Buyer Access'}
-              </h2>
-              <p className="text-muted small mb-4" style={{ lineHeight: 1.65 }}>
-                {t.authHeroDesc || 'Sign in using 6-digit OTP verification or your password to trade crops, manage your Farmer Portal inventory, track Razorpay payments, and monitor live APMC mandi prices.'}
-              </p>
-
-              <div className="d-flex flex-column gap-3 small">
-                <div className="d-flex align-items-start gap-2">
-                  <CheckCircle2 size={17} className="text-success flex-shrink-0 mt-1" />
-                  <div>
-                    <div className="fw-bold">{t.authFeat1Title || '6-Digit OTP Verification'}</div>
-                    <div className="text-muted">{t.authFeat1Desc || 'Instant passwordless login & verified account signup.'}</div>
-                  </div>
-                </div>
-                <div className="d-flex align-items-start gap-2">
-                  <Sprout size={17} className="text-success flex-shrink-0 mt-1" />
-                  <div>
-                    <div className="fw-bold">{t.authFeat2Title || 'Unified Farmer & Buyer Trade'}</div>
-                    <div className="text-muted">{t.authFeat2Desc || 'Buy fresh Karnataka crops or publish harvests from one account.'}</div>
-                  </div>
-                </div>
-                <div className="d-flex align-items-start gap-2">
-                  <Lock size={17} className="text-success flex-shrink-0 mt-1" />
-                  <div>
-                    <div className="fw-bold">{t.authFeat3Title || 'Encrypted Session & Razorpay Sync'}</div>
-                    <div className="text-muted">{t.authFeat3Desc || 'JWT-protected sessions synced to Neon Postgres.'}</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="modal-surface-muted p-3 rounded-3 small mt-4 border border-success border-opacity-25">
-              <div className="fw-bold text-success mb-1">{t.demoAccountTitle || 'Quick Test Account'}</div>
-              <div className="text-muted mb-2">
-                <code>ananya@bengaluru.in</code> • Pass: <code>krishi123</code>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-glass-outline py-1 px-2"
-                onClick={() => {
-                  setMode('login');
-                  setIdentifier('ananya@bengaluru.in');
-                  setPassword('krishi123');
-                  resetOtpFlow();
-                }}
-              >
-                {t.demoAutofillBtn || 'Fill Test Credentials'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Interactive Auth Form */}
-        <div className="col-12 col-lg-7">
-          <div className="glass-panel p-4 p-md-5 shadow-lg h-100">
+      <div className="glass-panel p-4 p-md-5 mx-auto shadow-lg" style={{ maxWidth: '500px' }}>
             {/* Mode Header */}
             <div className="text-center mb-3">
               <h2 className="fw-bold mb-1" style={{ color: 'var(--color-primary-dark)' }}>
@@ -744,22 +677,6 @@ export const AuthPage = () => {
               </form>
             )}
 
-            {/* Mobile Quick Demo Helper */}
-            {mode === 'login' && loginMethod === 'password' && (
-              <div className="d-lg-none mt-3 text-center">
-                <button
-                  type="button"
-                  className="btn btn-link btn-sm text-muted text-decoration-none"
-                  onClick={() => {
-                    setIdentifier('ananya@bengaluru.in');
-                    setPassword('krishi123');
-                  }}
-                >
-                  {t.demoAutofillBtn || 'Fill Test Account'} (`ananya@bengaluru.in`)
-                </button>
-              </div>
-            )}
-
             {/* Bottom Mode Switcher */}
             <div className="text-center mt-4 pt-3 border-top small">
               {mode === 'signup' ? (
@@ -795,8 +712,6 @@ export const AuthPage = () => {
                 </span>
               )}
             </div>
-          </div>
-        </div>
       </div>
     </div>
   );
