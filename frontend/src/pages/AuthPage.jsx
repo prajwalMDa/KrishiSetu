@@ -10,7 +10,8 @@ import {
   EyeOff,
   ArrowLeft,
   MapPin,
-  RefreshCw
+  RefreshCw,
+  Sprout
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OtpDigitInput } from '../components/OtpDigitInput';
@@ -245,10 +246,39 @@ export const AuthPage = () => {
   const pwStrength = computePasswordStrength(password);
 
   return (
-    <div className="container py-4 py-md-5">
-      <div className="glass-panel p-4 p-md-5 mx-auto shadow-lg" style={{ maxWidth: '500px' }}>
-            {/* Mode Header */}
-            <div className="text-center mb-3">
+    <div className="container min-vh-100 d-flex align-items-center justify-content-center py-4">
+      <div className="glass-panel p-4 p-md-5 mx-auto shadow-lg w-100" style={{ maxWidth: '500px' }}>
+            {/* Mode Header + KrishiSetu Brand Lockup */}
+            <div className="text-center mb-4">
+              <div className="d-inline-flex align-items-center justify-content-center gap-2 mb-3">
+                <div className="d-inline-flex align-items-center justify-content-center bg-white rounded-3 p-2 shadow-sm border border-success border-opacity-25 flex-shrink-0">
+                  <Sprout size={24} className="text-success" />
+                </div>
+                <div className="text-start">
+                  <div
+                    className="fw-bold text-nowrap"
+                    style={{
+                      color: 'var(--color-primary-dark)',
+                      fontSize: '1.25rem',
+                      letterSpacing: '-0.02em',
+                      lineHeight: '1.15'
+                    }}
+                  >
+                    {t.brandTitle}
+                  </div>
+                  <div
+                    className="text-nowrap"
+                    style={{
+                      fontSize: '0.68rem',
+                      color: 'var(--color-text-muted)',
+                      fontWeight: 600,
+                      letterSpacing: '0.04em'
+                    }}
+                  >
+                    {t.brandSubtitle}
+                  </div>
+                </div>
+              </div>
               <h2 className="fw-bold mb-1" style={{ color: 'var(--color-primary-dark)' }}>
                 {mode === 'signup'
                   ? t.authRegisterTitle
