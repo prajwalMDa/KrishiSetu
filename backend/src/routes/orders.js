@@ -16,6 +16,11 @@ import {
   createRazorpayRefund,
   fetchRazorpayRefundStatus
 } from '../services/razorpay.js';
+import {
+  sendOrderConfirmedEmail,
+  sendPaymentSlipEmail,
+  sendRefundSuccessEmail
+} from '../services/email.js';
 
 const router = express.Router();
 
@@ -39,6 +44,7 @@ router.get('/', asyncRoute(async (_req, res) => {
 
   if (pendingRefundOrders.length > 0) {
     let anyUpdated = false;
+    const refundEmailTasks = [];
     await Promise.all(
       pendingRefundOrders.slice(0, 8).map(async (order) => {
         const liveStatus = await fetchRazorpayRefundStatus(order.refundId);
@@ -48,9 +54,29 @@ router.get('/', asyncRoute(async (_req, res) => {
             order.orderId
           ]);
           anyUpdated = true;
+          if (liveStatus === 'processed' && order.buyerEmail) {
+            const flagRow = await dbGet(
+              'SELECT refund_email_sent FROM orders WHERE order_id = ?',
+              [order.orderId]
+            );
+            if (flagRow && Number(flagRow.refund_email_sent || 0) === 0) {
+              await dbRun('UPDATE orders SET refund_email_sent = 1 WHERE order_id = ?', [
+                order.orderId
+              ]);
+              refundEmailTasks.push(
+                sendRefundSuccessEmail({
+                  to: order.buyerEmail,
+                  order: { ...order, refundStatus: 'processed' }
+                })
+              );
+            }
+          }
         }
       })
     );
+    if (refundEmailTasks.length > 0) {
+      await Promise.allSettled(refundEmailTasks);
+    }
     if (anyUpdated) {
       return res.json({ orders: await fetchAllOrders() });
     }
@@ -184,6 +210,38 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
 
   const [orders, products] = await Promise.all([fetchAllOrders(), fetchProductsWithRatings()]);
 
+  const createdOrders = orders.filter((o) => createdOrderIds.includes(o.orderId));
+  const emailTasks = [];
+  if (resolvedBuyerEmail && createdOrders.length > 0) {
+    emailTasks.push(
+      sendOrderConfirmedEmail({
+        to: resolvedBuyerEmail,
+        customerName: String(customerName).trim(),
+        orders: createdOrders,
+        fulfillment: normalizedFulfillment,
+        customerAddress: String(customerAddress).trim(),
+        stage: 'placed'
+      })
+    );
+    if (normalizedPaymentMethod === 'razorpay') {
+      const itemsSum = createdOrders.reduce((s, o) => s + Number(o.totalPrice || 0), 0);
+      const deliveryFee = normalizedFulfillment === 'pickup' ? 0 : 50;
+      emailTasks.push(
+        sendPaymentSlipEmail({
+          to: resolvedBuyerEmail,
+          customerName: String(customerName).trim(),
+          orders: createdOrders,
+          totalPaidInr: itemsSum + deliveryFee,
+          razorpayOrderId: razorpayOrderId || '',
+          razorpayPaymentId: razorpayPaymentId || ''
+        })
+      );
+    }
+  }
+  if (emailTasks.length > 0) {
+    await Promise.allSettled(emailTasks);
+  }
+
   broadcastMarketEvent({ type: 'marketplace_sync', entity: 'orders' });
   res.status(201).json({
     orderId: createdOrderIds[0],
@@ -219,8 +277,22 @@ router.patch('/:orderId/status', optionalAuth, asyncRoute(async (req, res) => {
     [status, confirmedAt, dispatchedAt, deliveredAt, req.params.orderId]
   );
 
+  const updatedOrder = await fetchOrderById(req.params.orderId);
+  if (status === 'confirmed' && existing.status !== 'confirmed' && updatedOrder?.buyerEmail) {
+    await Promise.allSettled([
+      sendOrderConfirmedEmail({
+        to: updatedOrder.buyerEmail,
+        customerName: updatedOrder.customerName,
+        orders: [updatedOrder],
+        fulfillment: updatedOrder.fulfillment,
+        customerAddress: updatedOrder.customerAddress,
+        stage: 'confirmed'
+      })
+    ]);
+  }
+
   broadcastMarketEvent({ type: 'marketplace_sync', entity: 'orders' });
-  res.json({ order: await fetchOrderById(req.params.orderId) });
+  res.json({ order: updatedOrder });
 }));
 
 router.post('/:orderId/review', optionalAuth, asyncRoute(async (req, res) => {
@@ -325,6 +397,8 @@ router.post('/:orderId/cancel', optionalAuth, asyncRoute(async (req, res) => {
     };
   }
 
+  const immediateRefundProcessed = refundInfo?.refundStatus === 'processed';
+
   await withTransaction(async (tx) => {
     await tx.run(
       `UPDATE orders
@@ -336,7 +410,8 @@ router.post('/:orderId/cancel', optionalAuth, asyncRoute(async (req, res) => {
            refund_id = ?,
            refund_status = ?,
            refund_amount = ?,
-           refunded_at = ?
+           refunded_at = ?,
+           refund_email_sent = ?
        WHERE order_id = ?`,
       [
         String(reason || 'Cancelled by user').trim(),
@@ -347,6 +422,7 @@ router.post('/:orderId/cancel', optionalAuth, asyncRoute(async (req, res) => {
         refundInfo ? refundInfo.refundStatus : existing.refund_status || null,
         refundInfo ? refundInfo.refundAmount : existing.refund_amount || null,
         refundInfo ? refundInfo.refundedAt : existing.refunded_at || null,
+        immediateRefundProcessed ? 1 : Number(existing.refund_email_sent || 0),
         existing.order_id
       ]
     );
@@ -364,6 +440,15 @@ router.post('/:orderId/cancel', optionalAuth, asyncRoute(async (req, res) => {
     fetchAllOrders(),
     fetchProductsWithRatings()
   ]);
+
+  if (immediateRefundProcessed && order?.buyerEmail && Number(existing.refund_email_sent || 0) === 0) {
+    await Promise.allSettled([
+      sendRefundSuccessEmail({
+        to: order.buyerEmail,
+        order
+      })
+    ]);
+  }
 
   broadcastMarketEvent({ type: 'marketplace_sync', entity: 'orders' });
   res.json({ order, orders, products });

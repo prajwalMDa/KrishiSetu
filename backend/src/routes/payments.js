@@ -15,6 +15,7 @@ import {
   ensureRazorpayPaymentCaptured,
   verifyRazorpaySignature
 } from '../services/razorpay.js';
+import { sendPaymentSlipEmail } from '../services/email.js';
 
 const router = express.Router();
 
@@ -213,6 +214,22 @@ router.post('/razorpay/verify', optionalAuth, asyncRoute(async (req, res) => {
     targetIds.length === 1 ? fetchOrderById(targetIds[0]) : Promise.resolve(null),
     fetchAllOrders()
   ]);
+
+  const paidOrders = orders.filter((o) => targetIds.includes(o.orderId));
+  const receiptEmail = paidOrders[0]?.buyerEmail || req.user?.email || '';
+  if (receiptEmail && paidOrders.length > 0) {
+    const totalPaidInr = paidOrders.reduce((sum, o) => sum + Number(o.totalPrice || 0), 0);
+    await Promise.allSettled([
+      sendPaymentSlipEmail({
+        to: receiptEmail,
+        customerName: paidOrders[0]?.customerName || req.user?.name || '',
+        orders: paidOrders,
+        totalPaidInr,
+        razorpayOrderId,
+        razorpayPaymentId
+      })
+    ]);
+  }
 
   res.json({
     verified: true,

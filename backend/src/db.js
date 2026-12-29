@@ -246,6 +246,7 @@ async function initPostgresSchema(pool) {
       refund_status TEXT DEFAULT NULL,
       refund_amount DOUBLE PRECISION DEFAULT NULL,
       refunded_at TEXT DEFAULT NULL,
+      refund_email_sent INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
@@ -287,6 +288,7 @@ async function initPostgresSchema(pool) {
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_status TEXT DEFAULT NULL;
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_amount DOUBLE PRECISION DEFAULT NULL;
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_at TEXT DEFAULT NULL;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_email_sent INTEGER NOT NULL DEFAULT 0;
   `);
 }
 
@@ -374,6 +376,7 @@ function initSqliteSchema(db) {
       refund_status TEXT DEFAULT NULL,
       refund_amount REAL DEFAULT NULL,
       refunded_at TEXT DEFAULT NULL,
+      refund_email_sent INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -428,6 +431,9 @@ function initSqliteSchema(db) {
   }
   if (!orderCols.includes('refund_amount')) {
     db.exec('ALTER TABLE orders ADD COLUMN refund_amount REAL DEFAULT NULL;');
+  }
+  if (!orderCols.includes('refund_email_sent')) {
+    db.exec('ALTER TABLE orders ADD COLUMN refund_email_sent INTEGER NOT NULL DEFAULT 0;');
   }
   if (!orderCols.includes('payment_method')) {
     db.exec("ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cod';");

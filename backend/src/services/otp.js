@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import nodemailer from 'nodemailer';
 import { dbGet, dbRun } from '../db.js';
+import { buildOtpEmailTemplate, sendKrishiSetuEmail } from './email.js';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_COOLDOWN_MS = 25 * 1000;
@@ -87,172 +87,14 @@ function hashOtp(normalized, purpose, code) {
     .digest('hex');
 }
 
-function buildOtpEmailTemplate({ code, purpose }) {
-  const meta =
-    purpose === 'signup'
-      ? {
-          badge: 'NEW ACCOUNT VERIFICATION',
-          title: 'Verify your KrishiSetu account',
-          action: 'complete your new KrishiSetu Karnataka registration',
-          subject: `${code} is your KrishiSetu registration OTP`
-        }
-      : purpose === 'reset'
-        ? {
-            badge: 'PASSWORD RESET SECURITY',
-            title: 'Reset your password',
-            action: 'confirm your KrishiSetu password reset request',
-            subject: `${code} is your KrishiSetu password reset OTP`
-          }
-        : {
-            badge: 'ONE-TIME SIGN IN CODE',
-            title: 'Sign in to KrishiSetu',
-            action: 'sign in to your KrishiSetu Karnataka account',
-            subject: `${code} is your KrishiSetu sign-in code`
-          };
-
-  const text = `KrishiSetu Karnataka — ${meta.title}\n\nYour 6-digit verification code to ${meta.action}: ${code}\n\nThis code expires in 5 minutes. Never share this OTP with anyone.\nHelpdesk: krishisetu.helpdesk@gmail.com | https://krishi-setu-jet.vercel.app`;
-
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${meta.subject}</title>
-</head>
-<body style="margin:0;padding:0;background-color:#f1f5f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#142017;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
-    Your KrishiSetu 6-digit OTP is ${code}. Valid for 5 minutes.
-  </div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f1f5f2;padding:28px 12px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #d1e7d8;">
-          <!-- Branded Emerald Header -->
-          <tr>
-            <td style="background-color:#14532d;background-image:linear-gradient(135deg,#0f3d21 0%,#15803d 100%);padding:24px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td style="vertical-align:middle;">
-                    <table role="presentation" cellspacing="0" cellpadding="0">
-                      <tr>
-                        <td style="width:38px;height:38px;background-color:#ffffff;border-radius:10px;text-align:center;vertical-align:middle;font-weight:900;font-size:15px;color:#15803d;letter-spacing:-0.5px;">
-                          KS
-                        </td>
-                        <td style="padding-left:12px;vertical-align:middle;">
-                          <div style="color:#ffffff;font-size:19px;font-weight:800;letter-spacing:-0.3px;line-height:1.15;">
-                            KrishiSetu
-                          </div>
-                          <div style="color:#bbf7d0;font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;margin-top:2px;">
-                            Karnataka Agri Network
-                          </div>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                  <td align="right" style="vertical-align:middle;">
-                    <span style="display:inline-block;padding:4px 10px;background-color:rgba(255,255,255,0.14);border:1px solid rgba(187,247,208,0.35);border-radius:999px;color:#ecfdf5;font-size:10px;font-weight:700;letter-spacing:0.6px;">
-                      OTP SECURITY
-                    </span>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Main Body -->
-          <tr>
-            <td style="padding:28px 28px 20px;">
-              <div style="display:inline-block;padding:4px 10px;background-color:#dcfce7;color:#166534;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:0.5px;margin-bottom:12px;">
-                ${meta.badge}
-              </div>
-              <h1 style="margin:0 0 10px;font-size:22px;font-weight:800;color:#0f2e1c;line-height:1.25;">
-                ${meta.title}
-              </h1>
-              <p style="margin:0 0 22px;font-size:14px;line-height:1.6;color:#475569;">
-                Namaskara! Enter the 6-digit verification code below to ${meta.action}.
-              </p>
-
-              <!-- Highlighted OTP Box -->
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f0fdf4;border:1.5px solid #86efac;border-radius:14px;margin-bottom:20px;">
-                <tr>
-                  <td style="padding:22px 16px;text-align:center;">
-                    <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#15803d;margin-bottom:8px;">
-                      Your Verification Code
-                    </div>
-                    <div style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:36px;font-weight:800;letter-spacing:10px;color:#0f3d21;padding-left:10px;line-height:1.2;">
-                      ${code}
-                    </div>
-                    <div style="margin-top:10px;font-size:12px;color:#166534;font-weight:600;">
-                      Valid for 5 minutes &bull; Single-use only
-                    </div>
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Security Tip Box -->
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#fffbeb;border:1px solid #fde68a;border-radius:10px;margin-bottom:22px;">
-                <tr>
-                  <td style="padding:12px 14px;font-size:12px;line-height:1.5;color:#78350f;">
-                    <strong>Security notice:</strong> Never share this OTP with anyone. KrishiSetu staff will never call, SMS, or email asking for this code.
-                  </td>
-                </tr>
-              </table>
-
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td align="center">
-                    <a href="https://krishi-setu-jet.vercel.app/login" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 22px;background-color:#15803d;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;border-radius:9px;">
-                      Return to KrishiSetu Login &rarr;
-                    </a>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td style="background-color:#f8faf9;border-top:1px solid #e2ece5;padding:16px 28px;text-align:center;">
-              <div style="font-size:12px;font-weight:600;color:#1e5235;margin-bottom:4px;">
-                KrishiSetu Karnataka &bull; 0% Brokerage Direct Farm Market
-              </div>
-              <div style="font-size:11px;color:#64748b;line-height:1.5;">
-                Helpdesk: <a href="mailto:krishisetu.helpdesk@gmail.com" style="color:#15803d;text-decoration:none;font-weight:600;">krishisetu.helpdesk@gmail.com</a> &bull; Toll-Free: 1800-425-3553<br />
-                If you didn&rsquo;t request this email, you can safely ignore it.
-              </div>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-
-  return { subject: meta.subject, text, html };
-}
-
 async function sendEmailViaGmail({ to, code, purpose }) {
   const pass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
   const user = (process.env.GMAIL_USER || (pass ? 'krishisetu.helpdesk@gmail.com' : '')).trim();
   if (!user || !pass) return { attempted: false };
 
-  const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user, pass }
-  });
-
   const { subject, text, html } = buildOtpEmailTemplate({ code, purpose });
-
-  await transporter.sendMail({
-    from: `KrishiSetu Karnataka <${user}>`,
-    to,
-    subject,
-    text,
-    html
-  });
-
-  return { attempted: true, ok: true, mode: 'email' };
+  const result = await sendKrishiSetuEmail({ to, subject, text, html, throwOnFailure: true });
+  return { attempted: true, ok: result.sent, mode: 'email' };
 }
 
 async function dispatchExternalOtp({ normalized, channel, code, purpose }) {
