@@ -370,7 +370,7 @@ export const TRANSLATIONS = {
     // Auth & About Pages
     authBadge: 'KARNATAKA AGRI NETWORK ACCESS',
     authRegisterTitle: 'Register on KrishiSetu',
-    authLoginTitle: 'Portal Sign In',
+    authLoginTitle: 'Sign In',
     authRegisterSub: 'Join as a Karnataka grower or consumer with real-time APMC benchmark access.',
     authLoginSub: 'Sign in to access your direct produce orders or farmer inventory.',
     selectUserRole: 'Select User Role:',
@@ -852,7 +852,7 @@ export const TRANSLATIONS = {
     // Auth & About Pages
     authBadge: 'ಕರ್ನಾಟಕ ಕೃಷಿ ಜಾಲಬಂಧ ಪ್ರವೇಶ',
     authRegisterTitle: 'ಕೃಷಿಸೇತುವಿನಲ್ಲಿ ನೋಂದಾಯಿಸಿ',
-    authLoginTitle: 'ಪೋರ್ಟಲ್ ಸೈನ್ ಇನ್',
+    authLoginTitle: 'ಸೈನ್ ಇನ್',
     authRegisterSub: 'ನೇರ ಎಪಿಎಂಸಿ ದರಗಳೊಂದಿಗೆ ಕರ್ನಾಟಕದ ರೈತ ಅಥವಾ ಗ್ರಾಹಕರಾಗಿ ಸೇರಿಕೊಳ್ಳಿ.',
     authLoginSub: 'ನಿಮ್ಮ ನೇರ ಆರ್ಡರ್‌ಗಳು ಅಥವಾ ರೈತ ದಾಸ್ತಾನು ಪ್ರವೇಶಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.',
     selectUserRole: 'ಬಳಕೆದಾರರ ಪಾತ್ರ ಆಯ್ಕೆಮಾಡಿ:',
