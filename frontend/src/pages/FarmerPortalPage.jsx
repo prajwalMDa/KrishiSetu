@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Check, Clock, ShieldCheck, AlertCircle, Edit, Archive, Package, Upload } from 'lucide-react';
+import { Plus, Check, Clock, ShieldCheck, AlertCircle, Edit, Archive, Package, Upload, MapPin } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { localizeCategory, localizeCrop } from '../data/translations';
 import { CancelOrderModal, OrderStatusCell } from '../components/CancelOrderModal';
@@ -215,9 +215,9 @@ export const FarmerPortalPage = () => {
             </p>
           </div>
 
-          <div className="d-flex gap-2 w-100 w-sm-auto mt-2 mt-md-0">
+          <div className="d-flex gap-2 mt-2 mt-md-0 flex-shrink-0">
             <button
-              className={`btn btn-sm ${activeTab === 'new-listing' ? 'btn-glass-primary' : 'btn-glass-outline'} d-flex align-items-center justify-content-center gap-1 flex-fill`}
+              className={`btn btn-sm ${activeTab === 'new-listing' ? 'btn-glass-primary' : 'btn-glass-outline'} d-flex align-items-center justify-content-center gap-1 px-3 text-nowrap`}
               onClick={() => setActiveTab('new-listing')}
             >
               <Plus size={15} /> {t.publishCropBtn}
@@ -489,173 +489,235 @@ export const FarmerPortalPage = () => {
 
       {/* TAB 3: New Listing Form */}
       {activeTab === 'new-listing' && (
-        <div className="glass-panel p-3 p-md-4" style={{ maxWidth: '800px', margin: '0 auto' }}>
-          <h5 className="fw-bold mb-3 border-bottom pb-2 fs-6 fs-md-5" style={{ color: 'var(--color-primary-dark)' }}>
-            {t.publishBatchTitle}
-          </h5>
-          <form onSubmit={handleFormSubmit}>
-            <div className="row g-3">
-              <div className="col-12 col-md-8">
-                <label className="form-label small fw-semibold">{t.cropNameReq}</label>
-                <input
-                  type="text"
-                  required
-                  className="form-control glass-input"
-                  placeholder={t.cropNamePlaceholder}
-                  value={formData.cropName}
-                  onChange={(e) => setFormData({ ...formData, cropName: e.target.value })}
-                />
+        <div className="row g-3 g-md-4 align-items-start">
+          <div className="col-lg-8">
+            <div className="glass-panel p-3 p-md-4">
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-2 mb-3">
+                <h5 className="fw-bold mb-0 fs-6 fs-md-5" style={{ color: 'var(--color-primary-dark)' }}>
+                  {t.publishBatchTitle}
+                </h5>
+                <span className="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                  Direct 0% Brokerage
+                </span>
               </div>
-
-              <div className="col-12 col-md-4">
-                <label className="form-label small fw-semibold">{t.categoryReq}</label>
-                <select
-                  className="form-select glass-input"
-                  value={formData.category}
-                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                >
-                  <option value="Vegetables">{t.filterVegetables}</option>
-                  <option value="Fruits">{t.filterFruits}</option>
-                  <option value="Grains">{t.filterGrains}</option>
-                  <option value="Leafy Greens">{t.filterGreens}</option>
-                </select>
-              </div>
-
-              <div className="col-6 col-md-3">
-                <label className="form-label small fw-semibold">{t.priceReq}</label>
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  className="form-control glass-input"
-                  value={formData.pricePerUnit}
-                  onChange={(e) => setFormData({ ...formData, pricePerUnit: e.target.value })}
-                />
-              </div>
-
-              <div className="col-6 col-md-3">
-                <label className="form-label small fw-semibold">{t.unitReq}</label>
-                <select
-                  className="form-select glass-input"
-                  value={formData.unit}
-                  onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                >
-                  <option value="kg">kg (Kilogram)</option>
-                  <option value="g">g (Gram)</option>
-                  <option value="quintal">quintal</option>
-                  <option value="piece">piece</option>
-                </select>
-              </div>
-
-              <div className="col-6 col-md-3">
-                <label className="form-label small fw-semibold">{t.stockReq}</label>
-                <input
-                  type="number"
-                  min="5"
-                  required
-                  className="form-control glass-input"
-                  value={formData.stockQuantity}
-                  onChange={(e) => setFormData({ ...formData, stockQuantity: e.target.value })}
-                />
-              </div>
-
-              <div className="col-6 col-md-3">
-                <label className="form-label small fw-semibold">Min Order Qty * (min 5)</label>
-                <input
-                  type="number"
-                  min="5"
-                  required
-                  className="form-control glass-input"
-                  value={formData.minOrderQty}
-                  onChange={(e) => setFormData({ ...formData, minOrderQty: e.target.value })}
-                />
-              </div>
-
-              <div className="col-12 col-md-6">
-                <label className="form-label small fw-semibold">{t.harvestDateReq}</label>
-                <input
-                  type="date"
-                  required
-                  className="form-control glass-input"
-                  value={formData.harvestDate}
-                  onChange={(e) => setFormData({ ...formData, harvestDate: e.target.value })}
-                />
-              </div>
-
-              <div className="col-12 col-md-6">
-                <label className="form-label small fw-semibold">{t.practiceReq}</label>
-                <select
-                  className="form-select glass-input"
-                  value={formData.produceType}
-                  onChange={(e) => setFormData({ ...formData, produceType: e.target.value })}
-                >
-                  <option value="conventional">{t.practiceConv}</option>
-                  <option value="organic">{t.practiceOrg}</option>
-                </select>
-              </div>
-
-              <div className="col-12">
-                <label className="form-label small fw-semibold">{t.imageUrlLabel}</label>
-                <div className="d-flex flex-column flex-sm-row gap-2 align-items-sm-center">
-                  <input
-                    type="text"
-                    className="form-control glass-input flex-fill"
-                    value={formData.imageUrl}
-                    onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                  />
-                  <label className="btn btn-glass-outline btn-sm d-inline-flex align-items-center gap-1 text-nowrap mb-0" style={{ cursor: 'pointer' }}>
-                    <Upload size={14} /> Upload Photo
+              <form onSubmit={handleFormSubmit}>
+                <div className="row g-3">
+                  <div className="col-12 col-md-8">
+                    <label className="form-label small fw-semibold">{t.cropNameReq}</label>
                     <input
-                      type="file"
-                      accept="image/*"
-                      className="d-none"
-                      onChange={(e) => handleImageUpload(e, (url) => setFormData({ ...formData, imageUrl: url }))}
+                      type="text"
+                      required
+                      className="form-control glass-input"
+                      placeholder={t.cropNamePlaceholder}
+                      value={formData.cropName}
+                      onChange={(e) => setFormData({ ...formData, cropName: e.target.value })}
                     />
-                  </label>
+                  </div>
+
+                  <div className="col-12 col-md-4">
+                    <label className="form-label small fw-semibold">{t.categoryReq}</label>
+                    <select
+                      className="form-select glass-input"
+                      value={formData.category}
+                      onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    >
+                      <option value="Vegetables">{t.filterVegetables}</option>
+                      <option value="Fruits">{t.filterFruits}</option>
+                      <option value="Grains">{t.filterGrains}</option>
+                      <option value="Leafy Greens">{t.filterGreens}</option>
+                    </select>
+                  </div>
+
+                  <div className="col-6 col-md-3">
+                    <label className="form-label small fw-semibold">{t.priceReq}</label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      className="form-control glass-input"
+                      value={formData.pricePerUnit}
+                      onChange={(e) => setFormData({ ...formData, pricePerUnit: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="col-6 col-md-3">
+                    <label className="form-label small fw-semibold">{t.unitReq}</label>
+                    <select
+                      className="form-select glass-input"
+                      value={formData.unit}
+                      onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                    >
+                      <option value="kg">kg (Kilogram)</option>
+                      <option value="g">g (Gram)</option>
+                      <option value="quintal">quintal</option>
+                      <option value="piece">piece</option>
+                    </select>
+                  </div>
+
+                  <div className="col-6 col-md-3">
+                    <label className="form-label small fw-semibold">{t.stockReq}</label>
+                    <input
+                      type="number"
+                      min="5"
+                      required
+                      className="form-control glass-input"
+                      value={formData.stockQuantity}
+                      onChange={(e) => setFormData({ ...formData, stockQuantity: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="col-6 col-md-3">
+                    <label className="form-label small fw-semibold">Min Order Qty * (min 5)</label>
+                    <input
+                      type="number"
+                      min="5"
+                      required
+                      className="form-control glass-input"
+                      value={formData.minOrderQty}
+                      onChange={(e) => setFormData({ ...formData, minOrderQty: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="col-12 col-md-6">
+                    <label className="form-label small fw-semibold">{t.harvestDateReq}</label>
+                    <input
+                      type="date"
+                      required
+                      className="form-control glass-input"
+                      value={formData.harvestDate}
+                      onChange={(e) => setFormData({ ...formData, harvestDate: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="col-12 col-md-6">
+                    <label className="form-label small fw-semibold">{t.practiceReq}</label>
+                    <select
+                      className="form-select glass-input"
+                      value={formData.produceType}
+                      onChange={(e) => setFormData({ ...formData, produceType: e.target.value })}
+                    >
+                      <option value="conventional">{t.practiceConv}</option>
+                      <option value="organic">{t.practiceOrg}</option>
+                    </select>
+                  </div>
+
+                  <div className="col-12">
+                    <label className="form-label small fw-semibold">{t.imageUrlLabel}</label>
+                    <div className="d-flex flex-column flex-sm-row gap-2 align-items-sm-center">
+                      <input
+                        type="text"
+                        className="form-control glass-input flex-fill"
+                        value={formData.imageUrl}
+                        onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+                      />
+                      <label className="btn btn-glass-outline btn-sm d-inline-flex align-items-center justify-content-center gap-1 text-nowrap mb-0" style={{ cursor: 'pointer' }}>
+                        <Upload size={14} /> Upload Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="d-none"
+                          onChange={(e) => handleImageUpload(e, (url) => setFormData({ ...formData, imageUrl: url }))}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="col-12 col-md-6">
+                    <label className="form-label small fw-semibold">{t.collectionGateLabel}</label>
+                    <input
+                      type="text"
+                      className="form-control glass-input"
+                      value={formData.pickupLocation}
+                      onChange={(e) => setFormData({ ...formData, pickupLocation: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="col-12 col-md-6">
+                    <label className="form-label small fw-semibold">{t.descriptionLabel}</label>
+                    <input
+                      type="text"
+                      className="form-control glass-input"
+                      placeholder={t.descriptionPlaceholder}
+                      value={formData.description}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="col-12 mt-3 pt-2 border-top d-flex flex-wrap justify-content-end gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-glass-outline px-3"
+                      onClick={() => setActiveTab('inventory')}
+                    >
+                      {t.cancelBtn}
+                    </button>
+                    <button type="submit" className="btn btn-glass-primary px-4">
+                      {t.publishCropBtn}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div className="col-lg-4">
+            <div className="glass-panel p-3 p-md-4">
+              <div className="small text-uppercase fw-bold text-success mb-2" style={{ letterSpacing: '0.06em' }}>
+                Live Storefront Preview
+              </div>
+              <div className="glass-card overflow-hidden mb-3">
+                <div className="position-relative" style={{ height: '165px', backgroundColor: '#eef5ef' }}>
+                  <img
+                    src={formData.imageUrl}
+                    alt={formData.cropName || 'Harvest Preview'}
+                    className="w-100 h-100 object-fit-cover"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                  <span className="position-absolute top-0 start-0 m-2 badge bg-white text-dark shadow-sm">
+                    {formData.produceType === 'organic' ? t.practiceOrg : t.practiceConv}
+                  </span>
+                </div>
+                <div className="p-3">
+                  <div className="d-flex justify-content-between align-items-start gap-2 mb-1">
+                    <h6 className="fw-bold mb-0 text-dark">
+                      {formData.cropName.trim() || 'Fresh Harvest Batch'}
+                    </h6>
+                    <span className="fw-bold text-success text-nowrap">
+                      ₹{formData.pricePerUnit || 0}/{formData.unit}
+                    </span>
+                  </div>
+                  <div className="small text-muted mb-2 d-flex align-items-center gap-1">
+                    <MapPin size={12} className="text-success flex-shrink-0" />
+                    <span className="text-truncate">{formData.pickupLocation || userLocality || 'Karnataka'}</span>
+                  </div>
+                  <div className="d-flex flex-wrap gap-2 small">
+                    <span className="badge bg-light text-dark border">
+                      Stock: {formData.stockQuantity || 0} {formData.unit}
+                    </span>
+                    <span className="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                      Min Order: {Math.max(5, Number(formData.minOrderQty || 5))} {formData.unit}
+                    </span>
+                  </div>
                 </div>
               </div>
-
-              <div className="col-12">
-                <label className="form-label small fw-semibold">{t.descriptionLabel}</label>
-                <textarea
-                  rows={2}
-                  className="form-control glass-input"
-                  placeholder={t.descriptionPlaceholder}
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                ></textarea>
-              </div>
-
-              <div className="col-12">
-                <label className="form-label small fw-semibold">{t.collectionGateLabel}</label>
-                <input
-                  type="text"
-                  className="form-control glass-input"
-                  value={formData.pickupLocation}
-                  onChange={(e) => setFormData({ ...formData, pickupLocation: e.target.value })}
-                />
-              </div>
-
-              <div className="col-12 mt-4 d-flex justify-content-end gap-2">
-                <button
-                  type="button"
-                  className="btn btn-glass-outline flex-fill flex-sm-grow-0"
-                  onClick={() => setActiveTab('inventory')}
-                >
-                  {t.cancelBtn}
-                </button>
-                <button type="submit" className="btn btn-glass-primary flex-fill flex-sm-grow-0 px-4">
-                  {t.publishCropBtn}
-                </button>
+              <div className="small text-muted bg-white bg-opacity-75 p-2 px-3 rounded-3 border">
+                <div className="fw-semibold text-dark mb-1">Listing Requirements</div>
+                <ul className="mb-0 ps-3">
+                  <li>Stock quantity must be greater than 0.</li>
+                  <li>Minimum order quantity is at least 5 {formData.unit}.</li>
+                  <li>100% direct farm payment with 0% middleman fee.</li>
+                </ul>
               </div>
             </div>
-          </form>
+          </div>
         </div>
       )}
 
       {/* TAB 4: Verification */}
       {activeTab === 'verification' && (
-        <div className="glass-panel p-3 p-md-4" style={{ maxWidth: '800px', margin: '0 auto' }}>
+        <div className="glass-panel p-3 p-md-4">
           <div className="d-flex align-items-center gap-3 border-bottom pb-3 mb-3">
             <div className="p-2 p-sm-3 bg-white rounded-circle text-success shadow-sm">
               <ShieldCheck size={32} />
