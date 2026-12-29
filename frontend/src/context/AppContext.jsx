@@ -39,12 +39,21 @@ export const AppProvider = ({ children }) => {
     return saved ? JSON.parse(saved) : INITIAL_PRODUCTS;
   });
 
-  const [userId, setUserId] = useState(() => sessionStorage.getItem('lfmis_ka_user_id') || 'user-consumer-1');
+  const loggedOutFlag = sessionStorage.getItem('lfmis_ka_logged_out') === '1';
+  const [userId, setUserId] = useState(() =>
+    loggedOutFlag ? '' : sessionStorage.getItem('lfmis_ka_user_id') || 'user-consumer-1'
+  );
   const [userRole, setUserRole] = useState(() => sessionStorage.getItem('lfmis_ka_role') || 'consumer');
-  const [userEmail, setUserEmail] = useState(() => sessionStorage.getItem('lfmis_ka_email') || 'ananya@bengaluru.in');
-  const [userName, setUserName] = useState(() => sessionStorage.getItem('lfmis_ka_name') || 'Ananya Nair');
-  const [userLocality, setUserLocality] = useState(() => sessionStorage.getItem('lfmis_ka_locality') || 'Bellandur, Bengaluru, Karnataka');
-  const [isLoggedIn, setIsLoggedIn] = useState(true);
+  const [userEmail, setUserEmail] = useState(() =>
+    loggedOutFlag ? '' : sessionStorage.getItem('lfmis_ka_email') || 'ananya@bengaluru.in'
+  );
+  const [userName, setUserName] = useState(() =>
+    loggedOutFlag ? '' : sessionStorage.getItem('lfmis_ka_name') || 'Ananya Nair'
+  );
+  const [userLocality, setUserLocality] = useState(() =>
+    sessionStorage.getItem('lfmis_ka_locality') || 'Bellandur, Bengaluru, Karnataka'
+  );
+  const [isLoggedIn, setIsLoggedIn] = useState(() => !loggedOutFlag);
   const [backendConnected, setBackendConnected] = useState(false);
   const [razorpayConfig, setRazorpayConfig] = useState({ configured: false, keyId: null, mode: 'unconfigured' });
 
@@ -487,6 +496,7 @@ export const AppProvider = ({ children }) => {
   };
 
   const applyUserSession = (user, token = null) => {
+    sessionStorage.removeItem('lfmis_ka_logged_out');
     saveTabSession(user, token);
     clearLegacyAuthLocalStorage();
     setIsLoggedIn(true);
@@ -587,7 +597,11 @@ export const AppProvider = ({ children }) => {
   const logout = () => {
     clearTabSession();
     clearLegacyAuthLocalStorage();
+    sessionStorage.setItem('lfmis_ka_logged_out', '1');
     setIsLoggedIn(false);
+    setUserId('');
+    setUserEmail('');
+    setUserName('');
   };
 
   return (

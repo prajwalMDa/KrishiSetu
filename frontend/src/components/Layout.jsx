@@ -4,7 +4,7 @@ import { ShoppingCart, User, Sprout, TrendingUp, Store, ShieldCheck, Menu, X, Gl
 import { useApp } from '../context/AppContext';
 
 export const SiteHeader = () => {
-  const { cart, farmerOrders, userId, userName, userEmail, language, setLanguage, theme, toggleTheme, logout, t } = useApp();
+  const { cart, farmerOrders, userId, userName, userEmail, isLoggedIn, language, setLanguage, theme, toggleTheme, logout, t } = useApp();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -107,7 +107,7 @@ export const SiteHeader = () => {
                 <User size={15} className="text-success" />
               </div>
               <span className="fw-semibold d-none d-sm-inline" style={{ fontSize: '0.82rem' }}>
-                {userName ? userName.split(' ')[0] : 'Profile'}
+                {isLoggedIn ? (userName ? userName.split(' ')[0] : 'Profile') : t.signIn}
               </span>
               <ChevronDown size={14} className="text-muted" />
             </button>
@@ -130,10 +130,10 @@ export const SiteHeader = () => {
                   </div>
                   <div className="overflow-hidden">
                     <div className="fw-bold text-truncate" style={{ fontSize: '0.88rem' }}>
-                      {userName || 'Ananya Nair'}
+                      {isLoggedIn ? (userName || 'KrishiSetu Member') : (t.guestUserLabel || 'Guest Visitor')}
                     </div>
                     <div className="text-muted small text-truncate" style={{ fontSize: '0.75rem' }}>
-                      {userEmail || 'ananya@bengaluru.in'}
+                      {isLoggedIn ? (userEmail || 'Bengaluru, Karnataka') : (t.notSignedInSub || 'Sign in to sync orders & harvests')}
                     </div>
                   </div>
                 </div>
@@ -214,18 +214,38 @@ export const SiteHeader = () => {
                   >
                     {t.navSell}
                   </button>
-                  <button
-                    className="btn btn-glass-outline btn-sm py-1 px-2"
-                    style={{ fontSize: '0.78rem' }}
-                    title={t.signIn}
-                    onClick={() => {
-                      logout();
-                      closeMenu();
-                      navigate('/login');
-                    }}
-                  >
-                    <LogOut size={13} />
-                  </button>
+                </div>
+
+                {/* Clear Sign Out / Sign In Action */}
+                <div className="border-top pt-2 mt-2">
+                  {isLoggedIn ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger w-100 d-flex align-items-center justify-content-center gap-2 fw-semibold py-1"
+                      style={{ fontSize: '0.8rem' }}
+                      onClick={() => {
+                        logout();
+                        closeMenu();
+                        navigate('/login');
+                      }}
+                    >
+                      <LogOut size={14} />
+                      <span>{t.logoutBtn || 'Logout'}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-glass-primary w-100 d-flex align-items-center justify-content-center gap-2 fw-semibold py-1"
+                      style={{ fontSize: '0.8rem' }}
+                      onClick={() => {
+                        closeMenu();
+                        navigate('/login');
+                      }}
+                    >
+                      <User size={14} />
+                      <span>{t.signIn}</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -330,6 +350,35 @@ export const SiteHeader = () => {
                   ಕನ್ನಡ
                 </button>
               </div>
+            </div>
+
+            <div className="pt-2 border-top">
+              {isLoggedIn ? (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-danger w-100 d-flex align-items-center justify-content-center gap-2 fw-semibold"
+                  onClick={() => {
+                    logout();
+                    closeMenu();
+                    navigate('/login');
+                  }}
+                >
+                  <LogOut size={14} />
+                  <span>{t.logoutBtn || 'Logout'}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-glass-primary w-100 d-flex align-items-center justify-content-center gap-2 fw-semibold"
+                  onClick={() => {
+                    closeMenu();
+                    navigate('/login');
+                  }}
+                >
+                  <User size={14} />
+                  <span>{t.signIn}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
