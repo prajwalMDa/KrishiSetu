@@ -121,7 +121,9 @@ export const AuthPage = () => {
       setOtpCode('');
       setCooldown(25);
       setAuthNotice(
-        `${t.otpSentBannerPrefix || '6-digit verification code sent to'} ${res.maskedTarget}`
+        `${t.otpSentBannerPrefix || '6-digit verification code sent to'} ${res.maskedTarget}. ${
+          t.otpCheckInboxHint || 'Check your inbox (and spam folder).'
+        }`
       );
     } catch (err) {
       setAuthError(err?.message || 'Unable to send OTP. Please check your details.');
@@ -343,15 +345,15 @@ export const AuthPage = () => {
             {mode === 'login' && loginMethod === 'otp' && (
               <form onSubmit={handleOtpLoginSubmit}>
                 <div className="mb-3">
-                  <label className="form-label small fw-semibold">{t.emailOrMobile}</label>
+                  <label className="form-label small fw-semibold">{t.emailAddressLabel || 'Email Address'}</label>
                   <div className="input-group">
                     <span className="input-group-text bg-white border-0 shadow-sm"><Mail size={16} /></span>
                     <input
-                      type="text"
+                      type="email"
                       required
                       disabled={otpSent}
                       className="form-control glass-input"
-                      placeholder="ananya@bengaluru.in or +91 98860 12345"
+                      placeholder="name@gmail.com"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
                     />
@@ -367,7 +369,7 @@ export const AuthPage = () => {
                         className="btn btn-link btn-sm p-0 text-success text-decoration-none"
                         onClick={resetOtpFlow}
                       >
-                        {t.changeNumberBtn || 'Change email/mobile'}
+                        {t.changeEmailBtn || 'Change email'}
                       </button>
                     </div>
                     <OtpDigitInput value={otpCode} onChange={setOtpCode} disabled={submitting} />
@@ -478,14 +480,14 @@ export const AuthPage = () => {
 
                     <div className="row g-2 mb-3">
                       <div className="col-md-7">
-                        <label className="form-label small fw-semibold">{t.emailOrMobile} *</label>
+                        <label className="form-label small fw-semibold">{t.emailAddressLabel || 'Email Address'} *</label>
                         <div className="input-group">
                           <span className="input-group-text bg-white border-0 shadow-sm"><Mail size={16} /></span>
                           <input
-                            type="text"
+                            type="email"
                             required
                             className="form-control glass-input"
-                            placeholder="name@karnataka.in or 9886012345"
+                            placeholder="name@gmail.com"
                             value={identifier}
                             onChange={(e) => setIdentifier(e.target.value)}
                           />
@@ -619,15 +621,15 @@ export const AuthPage = () => {
             {mode === 'reset' && (
               <form onSubmit={handleResetSubmit}>
                 <div className="mb-3">
-                  <label className="form-label small fw-semibold">{t.emailOrMobile}</label>
+                  <label className="form-label small fw-semibold">{t.emailAddressLabel || 'Email Address'}</label>
                   <div className="input-group">
                     <span className="input-group-text bg-white border-0 shadow-sm"><Mail size={16} /></span>
                     <input
-                      type="text"
+                      type="email"
                       required
                       disabled={otpSent}
                       className="form-control glass-input"
-                      placeholder="Registered email or mobile"
+                      placeholder="Registered email address"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
                     />
