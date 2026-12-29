@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Filter, ShieldCheck, MapPin, Check, Plus, AlertTriangle, Eye, SlidersHorizontal, X, Star } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { useApp, getEffectiveMinOrderQty } from '../context/AppContext';
 import { localizeCategory, localizeCrop, localizeUnit } from '../data/translations';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 
@@ -75,13 +75,15 @@ export const BuyMarketplacePage = () => {
   };
 
   const handleAddToCart = (product) => {
-    addToCart(product, 1);
-    setAddedToast(`${t.addedToastPrefix} ${product.unit} ${product.cropName} ${t.addedToastSuffix}`.trim());
+    const minQty = getEffectiveMinOrderQty(product);
+    addToCart(product, minQty);
+    setAddedToast(`${t.addedToastPrefix} ${minQty} ${product.unit} ${product.cropName} ${t.addedToastSuffix}`.trim());
     setTimeout(() => setAddedToast(null), 3000);
   };
 
   const handleInstantBuy = (product) => {
-    addToCart(product, 1);
+    const minQty = getEffectiveMinOrderQty(product);
+    addToCart(product, minQty);
     navigate('/checkout');
   };
 
@@ -323,6 +325,11 @@ export const BuyMarketplacePage = () => {
 
                       <div className="small text-muted mb-3 flex-grow-1" style={{ fontSize: '0.8rem' }}>
                         {t.harvestedDate} <strong>{product.harvestDate}</strong> • {t.stock} <strong>{product.stockQuantity} {localizeUnit(product.unit, language)}</strong>
+                        <div className="mt-1">
+                          <span className="badge bg-success-subtle text-success-emphasis border border-success-subtle" style={{ fontSize: '0.72rem' }}>
+                            Min Order: {getEffectiveMinOrderQty(product)} {localizeUnit(product.unit, language)}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="d-flex gap-2 pt-2 border-top mt-auto">
@@ -438,7 +445,12 @@ export const BuyMarketplacePage = () => {
                       </div>
                       <div className="col-6">
                         <span className="text-muted">{t.specStock}</span>
-                        <div className="fw-bold">{selectedProduct.stockQuantity} {selectedProduct.unit}</div>
+                        <div className="fw-bold">
+                          {selectedProduct.stockQuantity} {selectedProduct.unit}
+                          <span className="text-success small fw-semibold ms-2">
+                            (Min {getEffectiveMinOrderQty(selectedProduct)} {selectedProduct.unit})
+                          </span>
+                        </div>
                       </div>
                       <div className="col-6">
                         <span className="text-muted">{t.specPractice}</span>

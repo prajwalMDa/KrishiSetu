@@ -144,6 +144,22 @@ test('Product CRUD + transactional Order decrements stock atomically', async () 
   assert.equal(patchRes.status, 200);
   assert.equal((await patchRes.json()).product.pricePerUnit, 28);
 
+  // Reject order below minimum order quantity (1 kg < default 5 kg)
+  const lowQtyRes = await fetch(`${baseUrl}/api/orders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      items: [{ productId: created.id, quantity: 1 }],
+      customerName: 'Small Buyer',
+      customerPhone: '+91 98860 00099',
+      customerAddress: 'Indiranagar, Bengaluru',
+      fulfillment: 'delivery'
+    })
+  });
+  assert.equal(lowQtyRes.status, 400);
+  const lowQtyBody = await lowQtyRes.json();
+  assert.match(lowQtyBody.error, /Minimum order quantity/i);
+
   // Place transactional order for 5 kg -> remaining stock should become 35
   const orderRes = await fetch(`${baseUrl}/api/orders`, {
     method: 'POST',
@@ -191,7 +207,7 @@ test('Delivery lifecycle (out_for_delivery -> completed) and grower review flow 
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      items: [{ productId: 'prod-1', quantity: 2 }],
+      items: [{ productId: 'prod-1', quantity: 5 }],
       customerName: 'Vikram Joshi',
       customerPhone: '+91 98450 55555',
       customerAddress: 'Indiranagar, Bengaluru',
@@ -263,6 +279,7 @@ test('Multi-user trade isolation: sellerId and buyerId are tracked separately pe
       pricePerUnit: 20,
       unit: 'kg',
       stockQuantity: 30,
+      minOrderQty: 3,
       harvestDate: '2026-12-11',
       produceType: 'organic'
     })
@@ -389,6 +406,17 @@ test('Razorpay config, HMAC signature verification, and verified order creation 
     assert.equal(cfg.mode, 'test');
     assert.equal('keySecret' in cfg, false);
 
+    // Reject Razorpay order initialization below minimum order quantity
+    const lowRzpRes = await fetch(`${baseUrl}/api/payments/razorpay/order`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: [{ productId: 'prod-1', quantity: 1 }],
+        fulfillment: 'pickup'
+      })
+    });
+    assert.equal(lowRzpRes.status, 400);
+
     // Reject tampered signature when placing Razorpay order
     const badOrderRes = await fetch(`${baseUrl}/api/orders`, {
       method: 'POST',
@@ -419,7 +447,7 @@ test('Razorpay config, HMAC signature verification, and verified order creation 
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        items: [{ productId: 'prod-1', quantity: 2 }],
+        items: [{ productId: 'prod-1', quantity: 5 }],
         customerName: 'Test Buyer',
         customerPhone: '+91 98860 00001',
         customerAddress: 'Bengaluru, Karnataka',
@@ -443,7 +471,7 @@ test('Razorpay config, HMAC signature verification, and verified order creation 
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        items: [{ productId: 'prod-1', quantity: 1 }],
+        items: [{ productId: 'prod-1', quantity: 5 }],
         customerName: 'COD Buyer',
         customerPhone: '+91 98860 00002',
         customerAddress: 'Mysuru, Karnataka',

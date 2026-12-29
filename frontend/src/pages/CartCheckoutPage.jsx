@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, CheckCircle2, ShoppingBag, CreditCard, Wallet } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { useApp, getEffectiveMinOrderQty } from '../context/AppContext';
 import { api } from '../api/client';
 import { openRazorpayCheckout } from '../utils/razorpay';
 import { RazorpayQrCard } from '../components/RazorpayQrCard';
 
 const CartQuantityControl = ({ item, onChangeQuantity }) => {
+  const minQty = getEffectiveMinOrderQty(item.product);
   const [draft, setDraft] = useState(String(item.quantity));
 
   useEffect(() => {
@@ -18,7 +19,7 @@ const CartQuantityControl = ({ item, onChangeQuantity }) => {
     setDraft(raw);
     if (!raw) return;
     const parsed = parseInt(raw, 10);
-    if (!Number.isNaN(parsed) && parsed >= 1) {
+    if (!Number.isNaN(parsed) && parsed >= minQty) {
       const clamped = Math.min(parsed, item.product.stockQuantity);
       onChangeQuantity(item.product.id, clamped);
       if (parsed > item.product.stockQuantity) {
@@ -33,7 +34,7 @@ const CartQuantityControl = ({ item, onChangeQuantity }) => {
       setDraft(String(item.quantity));
       return;
     }
-    const clamped = Math.min(parsed, item.product.stockQuantity);
+    const clamped = Math.min(Math.max(minQty, parsed), item.product.stockQuantity);
     onChangeQuantity(item.product.id, clamped);
     setDraft(String(clamped));
   };
@@ -43,6 +44,8 @@ const CartQuantityControl = ({ item, onChangeQuantity }) => {
       <button
         type="button"
         className="btn btn-glass-outline p-1 px-2"
+        disabled={item.quantity <= minQty}
+        title={item.quantity <= minQty ? `Minimum order is ${minQty} ${item.product.unit}` : 'Decrease quantity'}
         onClick={() => onChangeQuantity(item.product.id, item.quantity - 1)}
         aria-label="Decrease quantity"
       >
@@ -111,6 +114,8 @@ export const CartCheckoutPage = () => {
     }));
   }, [userName, userLocality]);
 
+  const belowMinItems = cart.filter((item) => item.quantity < getEffectiveMinOrderQty(item.product));
+
   const subtotal = cart.reduce((acc, item) => acc + (item.product.pricePerUnit * item.quantity), 0);
   const deliveryFee = fulfillmentMethod === 'delivery' && cart.length > 0 ? 50 : 0;
   const platformFee = 0;
@@ -119,6 +124,13 @@ export const CartCheckoutPage = () => {
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
     if (cart.length === 0 || submittingOrder) return;
+    if (belowMinItems.length > 0) {
+      const first = belowMinItems[0];
+      setOrderError(
+        `Minimum order for ${first.product.cropName} is ${getEffectiveMinOrderQty(first.product)} ${first.product.unit}.`
+      );
+      return;
+    }
     setOrderError('');
 
     if (paymentMethod === 'razorpay' && !razorpayConfig?.configured) {
@@ -349,8 +361,20 @@ export const CartCheckoutPage = () => {
                               onChangeQuantity={updateCartQuantity}
                             />
                             <small className="text-muted d-block mt-1">
-                              {t.maxPrefix} {item.product.stockQuantity} {item.product.unit}
+                              Min {getEffectiveMinOrderQty(item.product)} • {t.maxPrefix} {item.product.stockQuantity} {item.product.unit}
                             </small>
+                            {item.quantity < getEffectiveMinOrderQty(item.product) && (
+                              <button
+                                type="button"
+                                className="btn btn-link btn-sm text-danger p-0 mt-1 text-decoration-none fw-semibold"
+                                style={{ fontSize: '0.75rem' }}
+                                onClick={() =>
+                                  updateCartQuantity(item.product.id, getEffectiveMinOrderQty(item.product))
+                                }
+                              >
+                                Set min ({getEffectiveMinOrderQty(item.product)} {item.product.unit})
+                              </button>
+                            )}
                           </td>
                           <td className="fw-bold text-success">
                             ₹{item.product.pricePerUnit * item.quantity}
@@ -375,6 +399,7 @@ export const CartCheckoutPage = () => {
                   </Link>
                   <button
                     className="btn btn-glass-primary"
+                    disabled={belowMinItems.length > 0}
                     onClick={() => setStep('checkout')}
                   >
                     {t.proceedCheckout}

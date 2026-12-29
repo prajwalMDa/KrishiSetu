@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Search, ArrowRight, ShieldCheck, TrendingUp, CheckCircle, Truck, Store, MapPin, Radio, Zap } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { useApp, getEffectiveMinOrderQty } from '../context/AppContext';
 import { localizeCrop } from '../data/translations';
 
 export const HomePage = () => {
@@ -186,9 +186,12 @@ export const HomePage = () => {
                     <div className="d-flex align-items-center justify-content-between pt-2 border-top mt-auto" style={{ borderColor: 'rgba(0, 0, 0, 0.08)' }}>
                       <div className="small text-muted">
                         {t.stock} <strong>{product.stockQuantity} {product.unit}</strong>
+                        <div className="text-success fw-semibold" style={{ fontSize: '0.74rem' }}>
+                          Min Order: {getEffectiveMinOrderQty(product)} {product.unit}
+                        </div>
                       </div>
                       <button
-                        onClick={() => addToCart(product, 1)}
+                        onClick={() => addToCart(product, getEffectiveMinOrderQty(product))}
                         className="btn btn-glass-primary btn-sm px-3"
                       >
                         {t.addToCart}

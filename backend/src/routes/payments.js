@@ -4,7 +4,8 @@ import {
   dbRun,
   asyncRoute,
   fetchAllOrders,
-  fetchOrderById
+  fetchOrderById,
+  getEffectiveMinOrderQty
 } from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { broadcastMarketEvent } from '../services/wsHub.js';
@@ -59,8 +60,16 @@ router.post('/razorpay/order', optionalAuth, asyncRoute(async (req, res) => {
         ? await dbGet('SELECT * FROM products WHERE id = ?', [productId])
         : null;
 
-      if (dbProd && Number(dbProd.stock_quantity) < qty) {
-        return res.status(400).json({ error: `Insufficient stock for ${dbProd.crop_name}` });
+      if (dbProd) {
+        if (Number(dbProd.stock_quantity) < qty) {
+          return res.status(400).json({ error: `Insufficient stock for ${dbProd.crop_name}` });
+        }
+        const minQty = getEffectiveMinOrderQty(dbProd.stock_quantity, dbProd.min_order_qty);
+        if (qty < minQty) {
+          return res.status(400).json({
+            error: `Minimum order quantity for ${dbProd.crop_name} is ${minQty} ${dbProd.unit}`
+          });
+        }
       }
 
       const sellerId = dbProd ? dbProd.farmer_id : (item.product?.farmerId || null);

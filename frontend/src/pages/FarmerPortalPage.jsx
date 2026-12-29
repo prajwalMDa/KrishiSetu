@@ -57,6 +57,7 @@ export const FarmerPortalPage = () => {
     pricePerUnit: 32,
     unit: 'kg',
     stockQuantity: 150,
+    minOrderQty: 5,
     harvestDate: new Date().toISOString().split('T')[0],
     produceType: 'conventional',
     imageUrl: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=600&q=80',
@@ -79,6 +80,11 @@ export const FarmerPortalPage = () => {
     setErrorMsg(null);
     if (!formData.cropName.trim() || formData.pricePerUnit <= 0 || formData.stockQuantity <= 0) {
       setErrorMsg('Please enter a valid crop name, price, and stock quantity.');
+      return;
+    }
+    const minQty = Math.max(1, Math.round(Number(formData.minOrderQty || 5)));
+    if (minQty > formData.stockQuantity) {
+      setErrorMsg('Minimum order quantity cannot exceed available stock.');
       return;
     }
 
@@ -113,6 +119,7 @@ export const FarmerPortalPage = () => {
     updateProduct(editingProduct.id, {
       pricePerUnit: Number(editingProduct.pricePerUnit),
       stockQuantity: Number(editingProduct.stockQuantity),
+      minOrderQty: Math.max(1, Math.round(Number(editingProduct.minOrderQty || 5))),
       harvestDate: editingProduct.harvestDate,
       description: editingProduct.description,
     });
@@ -250,6 +257,9 @@ export const FarmerPortalPage = () => {
                     </td>
                     <td className="text-nowrap">
                       <span className="fw-semibold">{item.stockQuantity}</span> {item.unit}
+                      <div className="small text-muted" style={{ fontSize: '0.72rem' }}>
+                        Min: {item.minOrderQty || 5} {item.unit}
+                      </div>
                     </td>
                     <td className="text-nowrap">{item.harvestDate}</td>
                     <td>
@@ -454,7 +464,7 @@ export const FarmerPortalPage = () => {
                 </select>
               </div>
 
-              <div className="col-6 col-md-4">
+              <div className="col-6 col-md-3">
                 <label className="form-label small fw-semibold">{t.priceReq}</label>
                 <input
                   type="number"
@@ -466,7 +476,7 @@ export const FarmerPortalPage = () => {
                 />
               </div>
 
-              <div className="col-6 col-md-4">
+              <div className="col-6 col-md-3">
                 <label className="form-label small fw-semibold">{t.unitReq}</label>
                 <select
                   className="form-select glass-input"
@@ -480,7 +490,7 @@ export const FarmerPortalPage = () => {
                 </select>
               </div>
 
-              <div className="col-12 col-md-4">
+              <div className="col-6 col-md-3">
                 <label className="form-label small fw-semibold">{t.stockReq}</label>
                 <input
                   type="number"
@@ -489,6 +499,19 @@ export const FarmerPortalPage = () => {
                   className="form-control glass-input"
                   value={formData.stockQuantity}
                   onChange={(e) => setFormData({ ...formData, stockQuantity: Number(e.target.value) })}
+                />
+              </div>
+
+              <div className="col-6 col-md-3">
+                <label className="form-label small fw-semibold">Min Order Qty *</label>
+                <input
+                  type="number"
+                  min="1"
+                  max={formData.stockQuantity || 99999}
+                  required
+                  className="form-control glass-input"
+                  value={formData.minOrderQty}
+                  onChange={(e) => setFormData({ ...formData, minOrderQty: Math.max(1, Number(e.target.value)) })}
                 />
               </div>
 
@@ -665,7 +688,18 @@ export const FarmerPortalPage = () => {
                         onChange={(e) => setEditingProduct({ ...editingProduct, stockQuantity: e.target.value })}
                       />
                     </div>
-                    <div className="col-12">
+                    <div className="col-6">
+                      <label className="form-label small fw-semibold">Min Order Qty *</label>
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        className="form-control glass-input"
+                        value={editingProduct.minOrderQty ?? 5}
+                        onChange={(e) => setEditingProduct({ ...editingProduct, minOrderQty: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-6">
                       <label className="form-label small fw-semibold">{t.harvestDateReq}</label>
                       <input
                         type="date"

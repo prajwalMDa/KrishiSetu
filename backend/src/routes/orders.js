@@ -6,7 +6,8 @@ import {
   asyncRoute,
   fetchAllOrders,
   fetchOrderById,
-  fetchProductsWithRatings
+  fetchProductsWithRatings,
+  getEffectiveMinOrderQty
 } from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { broadcastMarketEvent } from '../services/wsHub.js';
@@ -151,8 +152,14 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
         const dbProd = productId
           ? await tx.get('SELECT * FROM products WHERE id = ?', [productId])
           : null;
-        if (dbProd && Number(dbProd.stock_quantity) < qty) {
-          throw new Error(`Insufficient stock for ${dbProd.crop_name}`);
+        if (dbProd) {
+          if (Number(dbProd.stock_quantity) < qty) {
+            throw new Error(`Insufficient stock for ${dbProd.crop_name}`);
+          }
+          const minQty = getEffectiveMinOrderQty(dbProd.stock_quantity, dbProd.min_order_qty);
+          if (qty < minQty) {
+            throw new Error(`Minimum order quantity for ${dbProd.crop_name} is ${minQty} ${dbProd.unit}`);
+          }
         }
 
         const sellerId = dbProd ? dbProd.farmer_id : (item.product?.farmerId || null);

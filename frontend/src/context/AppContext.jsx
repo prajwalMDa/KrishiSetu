@@ -5,6 +5,12 @@ import { api, getMarketWebSocketUrl } from '../api/client';
 
 const AppContext = createContext(undefined);
 
+export function getEffectiveMinOrderQty(product) {
+  const baseMin = Math.max(1, Math.round(Number(product?.minOrderQty || 5)));
+  const stock = Math.max(0, Number(product?.stockQuantity || 0));
+  return stock > 0 ? Math.min(stock, baseMin) : baseMin;
+}
+
 const SESSION_KEYS = [
   'lfmis_ka_token',
   'lfmis_ka_user_id',
@@ -118,7 +124,19 @@ export const AppProvider = ({ children }) => {
     async function syncMarketplaceData() {
       const [prodRes, orderRes] = await Promise.all([api.getProducts(), api.getOrders()]);
       if (!active) return;
-      if (Array.isArray(prodRes.products)) setProducts(prodRes.products);
+      if (Array.isArray(prodRes.products)) {
+        setProducts(prodRes.products);
+        setCart((prev) =>
+          prev.map((item) => {
+            const fresh = prodRes.products.find((p) => p.id === item.product.id) || item.product;
+            const minQty = getEffectiveMinOrderQty(fresh);
+            const clamped = fresh.stockQuantity > 0
+              ? Math.min(Math.max(minQty, item.quantity), fresh.stockQuantity)
+              : item.quantity;
+            return { ...item, product: fresh, quantity: clamped };
+          })
+        );
+      }
       if (Array.isArray(orderRes.orders)) setFarmerOrders(orderRes.orders);
       setBackendConnected(true);
     }
@@ -215,16 +233,19 @@ export const AppProvider = ({ children }) => {
     };
   }, []);
 
-  const addToCart = (product, quantity = 1) => {
+  const addToCart = (product, quantity = null) => {
+    const minQty = getEffectiveMinOrderQty(product);
+    const requested = quantity ?? minQty;
     setCart((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);
       if (existing) {
-        const newQty = Math.min(existing.quantity + quantity, product.stockQuantity);
+        const newQty = Math.min(Math.max(minQty, existing.quantity + requested), product.stockQuantity);
         return prev.map((item) =>
-          item.product.id === product.id ? { ...item, quantity: newQty } : item
+          item.product.id === product.id ? { ...item, product, quantity: newQty } : item
         );
       }
-      return [...prev, { product, quantity: Math.min(quantity, product.stockQuantity) }];
+      const initialQty = Math.min(Math.max(minQty, requested), product.stockQuantity);
+      return [...prev, { product, quantity: initialQty }];
     });
   };
 
@@ -240,7 +261,11 @@ export const AppProvider = ({ children }) => {
     setCart((prev) =>
       prev.map((item) => {
         if (item.product.id === productId) {
-          return { ...item, quantity: Math.min(quantity, item.product.stockQuantity) };
+          const minQty = getEffectiveMinOrderQty(item.product);
+          return {
+            ...item,
+            quantity: Math.min(Math.max(minQty, quantity), item.product.stockQuantity)
+          };
         }
         return item;
       })

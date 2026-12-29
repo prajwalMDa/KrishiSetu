@@ -202,6 +202,7 @@ async function initPostgresSchema(pool) {
       price_per_unit DOUBLE PRECISION NOT NULL,
       unit TEXT NOT NULL,
       stock_quantity INTEGER NOT NULL,
+      min_order_qty INTEGER NOT NULL DEFAULT 5,
       harvest_date TEXT NOT NULL,
       produce_type TEXT NOT NULL CHECK(produce_type IN ('organic', 'conventional')),
       image_url TEXT NOT NULL,
@@ -280,6 +281,7 @@ async function initPostgresSchema(pool) {
     CREATE INDEX IF NOT EXISTS idx_reviews_product_id ON reviews (product_id);
     CREATE INDEX IF NOT EXISTS idx_otp_identifier_purpose ON otp_codes (identifier, purpose);
     ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT DEFAULT NULL;
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS min_order_qty INTEGER NOT NULL DEFAULT 5;
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'cod';
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'pending';
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_order_id TEXT DEFAULT NULL;
@@ -332,6 +334,7 @@ function initSqliteSchema(db) {
       price_per_unit REAL NOT NULL,
       unit TEXT NOT NULL,
       stock_quantity INTEGER NOT NULL,
+      min_order_qty INTEGER NOT NULL DEFAULT 5,
       harvest_date TEXT NOT NULL,
       produce_type TEXT NOT NULL CHECK(produce_type IN ('organic', 'conventional')),
       image_url TEXT NOT NULL,
@@ -406,6 +409,11 @@ function initSqliteSchema(db) {
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!userCols.includes('phone')) {
     db.exec('ALTER TABLE users ADD COLUMN phone TEXT DEFAULT NULL;');
+  }
+
+  const productCols = db.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
+  if (!productCols.includes('min_order_qty')) {
+    db.exec('ALTER TABLE products ADD COLUMN min_order_qty INTEGER NOT NULL DEFAULT 5;');
   }
 
   const orderCols = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
@@ -645,6 +653,12 @@ export async function ensureDatabaseInitialized() {
   return initializeDatabase();
 }
 
+export function getEffectiveMinOrderQty(stockQuantity, minOrderQty = 5) {
+  const baseMin = Math.max(1, Math.round(Number(minOrderQty || 5)));
+  const stock = Math.max(0, Number(stockQuantity || 0));
+  return stock > 0 ? Math.min(stock, baseMin) : baseMin;
+}
+
 export function mapProductRow(row, reviewStats = null, recentReviews = []) {
   return {
     id: row.id,
@@ -657,6 +671,7 @@ export function mapProductRow(row, reviewStats = null, recentReviews = []) {
     pricePerUnit: Number(row.price_per_unit),
     unit: row.unit,
     stockQuantity: Number(row.stock_quantity),
+    minOrderQty: Math.max(1, Number(row.min_order_qty || 5)),
     harvestDate: row.harvest_date,
     produceType: row.produce_type,
     imageUrl: row.image_url,

@@ -68,6 +68,7 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
     pricePerUnit,
     unit = 'kg',
     stockQuantity,
+    minOrderQty = 5,
     harvestDate,
     produceType = 'conventional',
     imageUrl = 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=600&q=80',
@@ -83,6 +84,11 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
     return res.status(400).json({ error: 'Invalid or missing produce fields' });
   }
 
+  const normalizedMinOrderQty = Math.max(1, Math.round(Number(minOrderQty || 5)));
+  if (Number(stockQuantity) > 0 && normalizedMinOrderQty > Number(stockQuantity)) {
+    return res.status(400).json({ error: 'Minimum order quantity cannot exceed available stock' });
+  }
+
   const id = `prod-ka-${Date.now()}`;
   const resolvedFarmerId = req.user?.id || farmerId || 'farm-101';
   const resolvedFarmerName = req.user?.name || farmerName || 'Raghavendra Kulkarni';
@@ -90,9 +96,9 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
   await dbRun(
     `INSERT INTO products (
       id, farmer_id, farmer_name, farmer_locality, farmer_verified,
-      crop_name, category, price_per_unit, unit, stock_quantity,
+      crop_name, category, price_per_unit, unit, stock_quantity, min_order_qty,
       harvest_date, produce_type, image_url, description, pickup_location, delivery_available
-    ) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       resolvedFarmerId,
@@ -103,6 +109,7 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
       Number(pricePerUnit),
       String(unit),
       Number(stockQuantity),
+      normalizedMinOrderQty,
       String(harvestDate),
       produceType === 'organic' ? 'organic' : 'conventional',
       String(imageUrl),
@@ -129,19 +136,27 @@ router.patch('/:id', optionalAuth, asyncRoute(async (req, res) => {
   const {
     pricePerUnit = existing.price_per_unit,
     stockQuantity = existing.stock_quantity,
+    minOrderQty = existing.min_order_qty,
     harvestDate = existing.harvest_date,
     description = existing.description,
     cropName = existing.crop_name
   } = req.body || {};
 
+  const normalizedStock = Math.max(0, Number(stockQuantity));
+  const normalizedMinOrderQty = Math.max(1, Math.round(Number(minOrderQty || existing.min_order_qty || 5)));
+  if (normalizedStock > 0 && normalizedMinOrderQty > normalizedStock) {
+    return res.status(400).json({ error: 'Minimum order quantity cannot exceed available stock' });
+  }
+
   await dbRun(
     `UPDATE products
-     SET crop_name = ?, price_per_unit = ?, stock_quantity = ?, harvest_date = ?, description = ?
+     SET crop_name = ?, price_per_unit = ?, stock_quantity = ?, min_order_qty = ?, harvest_date = ?, description = ?
      WHERE id = ?`,
     [
       String(cropName),
       Number(pricePerUnit),
-      Math.max(0, Number(stockQuantity)),
+      normalizedStock,
+      normalizedMinOrderQty,
       String(harvestDate),
       String(description),
       req.params.id
