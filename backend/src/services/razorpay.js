@@ -70,6 +70,97 @@ export async function createRazorpayOrder({ amountPaise, receipt, notes = {} }) 
 }
 
 /**
+ * Sanitizes Indian phone input to E.164 (+91XXXXXXXXXX) for Razorpay Payment Links.
+ */
+function normalizeRazorpayContact(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`;
+  if (digits.length >= 10 && digits.length <= 14) return `+${digits}`;
+  return undefined;
+}
+
+/**
+ * Creates a dynamic Razorpay Payment Link so invoices and modals can render a real Razorpay QR scanner.
+ */
+export async function createRazorpayPaymentLink({
+  amountPaise,
+  orderId = '',
+  description = 'KrishiSetu Karnataka Produce Payment',
+  customerName = '',
+  customerPhone = '',
+  customerEmail = ''
+}) {
+  const { configured, keyId, keySecret } = getRazorpayConfig();
+  if (!configured) {
+    const err = new Error('Razorpay API keys are not configured on the server.');
+    err.code = 'RAZORPAY_UNCONFIGURED';
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const normalizedAmount = Math.round(Number(amountPaise));
+  if (!Number.isFinite(normalizedAmount) || normalizedAmount < 100) {
+    const err = new Error('Payment amount must be at least ₹1.00 (100 paise) for Razorpay.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const customer = {};
+  if (customerName && String(customerName).trim()) {
+    customer.name = String(customerName).trim().slice(0, 80);
+  }
+  const normalizedContact = normalizeRazorpayContact(customerPhone);
+  if (normalizedContact) {
+    customer.contact = normalizedContact;
+  }
+  if (customerEmail && String(customerEmail).includes('@')) {
+    customer.email = String(customerEmail).trim();
+  }
+
+  const payload = {
+    amount: normalizedAmount,
+    currency: 'INR',
+    accept_partial: false,
+    description: String(description || 'KrishiSetu Karnataka Order').slice(0, 200),
+    notify: { sms: false, email: false },
+    notes: {
+      platform: 'KrishiSetu Karnataka',
+      ...(orderId ? { order_id: String(orderId) } : {})
+    }
+  };
+  if (Object.keys(customer).length > 0) {
+    payload.customer = customer;
+  }
+
+  const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
+  const response = await fetch('https://api.razorpay.com/v1/payment_links/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: authHeader
+    },
+    body: JSON.stringify(payload)
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data?.short_url) {
+    const message = data?.error?.description || data?.error?.reason || 'Failed to generate Razorpay QR link.';
+    const err = new Error(message);
+    err.statusCode = response.status >= 400 && response.status < 500 ? response.status : 502;
+    throw err;
+  }
+
+  return {
+    paymentLinkId: data.id,
+    shortUrl: data.short_url,
+    amountPaise: Number(data.amount || normalizedAmount),
+    amountInr: Number(data.amount || normalizedAmount) / 100,
+    currency: data.currency || 'INR'
+  };
+}
+
+/**
  * Verifies Razorpay Checkout HMAC-SHA256 payment signature in constant time.
  */
 export function verifyRazorpaySignature({ razorpayOrderId, razorpayPaymentId, razorpaySignature }) {

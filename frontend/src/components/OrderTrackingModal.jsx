@@ -16,7 +16,8 @@ import {
 import { localizeCrop, localizeUnit } from '../data/translations';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { api } from '../api/client';
-import { openRazorpayCheckout } from '../utils/razorpay';
+import { openRazorpayCheckout, generateRazorpayOrderQr } from '../utils/razorpay';
+import { RazorpayQrCard } from './RazorpayQrCard';
 
 function escapeHtml(text) {
   return String(text ?? '')
@@ -48,6 +49,7 @@ export const OrderTrackingModal = ({
   const [reviewSaved, setReviewSaved] = useState(false);
   const [payingOnline, setPayingOnline] = useState(false);
   const [paymentError, setPaymentError] = useState('');
+  const [invoiceQr, setInvoiceQr] = useState(null);
 
   useModalBehavior(Boolean(order), onClose, submittingReview || payingOnline);
 
@@ -73,14 +75,30 @@ export const OrderTrackingModal = ({
     { key: 'completed', label: t.statusCompleted, time: order.deliveredAt, Icon: Check },
   ];
 
-  const handlePrintReceipt = () => {
+  const handlePrintReceipt = async () => {
     const win = window.open('', '_blank', 'width=720,height=840');
     if (!win) {
       window.print();
       return;
     }
+
+    let qrInfo = invoiceQr;
+    if (!isPaidOnline && !isCancelled && razorpayConfigured && !qrInfo) {
+      win.document.write('<p style="font-family:system-ui,sans-serif;padding:24px;">Preparing Razorpay invoice scanner...</p>');
+      try {
+        const fetched = await generateRazorpayOrderQr({ orderId: order.orderId, amountInr: order.totalPrice });
+        if (fetched?.qrDataUrl) {
+          qrInfo = { qrDataUrl: fetched.qrDataUrl, shortUrl: fetched.shortUrl };
+          setInvoiceQr(qrInfo);
+        }
+      } catch {
+        // Proceed gracefully without blocking invoice printing
+      }
+    }
+
     const cropLabel = escapeHtml(localizeCrop(order.cropName, language));
     const unitLabel = escapeHtml(localizeUnit(order.unit, language));
+    win.document.open();
     win.document.write(`<!doctype html>
 <html>
 <head>
@@ -135,9 +153,18 @@ export const OrderTrackingModal = ({
            <strong>Paid Online via Razorpay</strong><br/>
            Payment ID: ${escapeHtml(order.razorpayPaymentId || 'Verified')}${order.razorpayOrderId ? ` • Razorpay Order: ${escapeHtml(order.razorpayOrderId)}` : ''}
          </div>`
-      : `<div style="margin-top:16px; padding:12px; border:1px solid #dce5de; background:#f8faf8; border-radius:8px; font-size:13px; color:#334155;">
-           <strong>Settlement Mode:</strong> Cash on Handover (Payable upon delivery or farm gate pickup)
-         </div>`
+      : qrInfo?.qrDataUrl
+        ? `<div style="margin-top:16px; padding:14px; border:1px solid #bbf7d0; background:#f8fdf9; border-radius:10px; display:flex; align-items:center; gap:16px;">
+             <img src="${qrInfo.qrDataUrl}" alt="Razorpay Payment QR" style="width:120px; height:120px; border:1px solid #dce5de; border-radius:8px; padding:4px; background:#ffffff;" />
+             <div style="font-size:13px; color:#142017; line-height:1.5;">
+               <div style="font-weight:700; color:#1e5235; font-size:14px;">Scan Razorpay QR to Pay Online</div>
+               <div style="color:#526356;">Scan with your phone camera to pay ₹${escapeHtml(order.totalPrice)} via UPI, Cards, or Netbanking on Razorpay.</div>
+               <div style="margin-top:4px; font-weight:600; color:#15803d;">${escapeHtml(qrInfo.shortUrl || '')}</div>
+             </div>
+           </div>`
+        : `<div style="margin-top:16px; padding:12px; border:1px solid #dce5de; background:#f8faf8; border-radius:8px; font-size:13px; color:#334155;">
+             <strong>Settlement Mode:</strong> Cash on Handover (Payable upon delivery or farm gate pickup)
+           </div>`
   }
   <div class="footer">KrishiSetu Karnataka Direct Farm Settlement • Helpdesk: krishisetu.helpdesk@gmail.com</div>
   <script>window.onload = function () { window.print(); };</script>
@@ -327,19 +354,32 @@ export const OrderTrackingModal = ({
                   )}
                 </div>
               ) : (
-                <div className="modal-surface-muted p-3 rounded-3 small">
-                  <div className="d-flex justify-content-between align-items-center mb-1">
-                    <span className="fw-semibold text-success d-flex align-items-center gap-2">
-                      <Wallet size={15} />
-                      <span>{t.codOptionTitle}</span>
-                    </span>
-                    <strong className="text-success fs-6">₹{Number(order.totalPrice || 0).toFixed(2)}</strong>
-                  </div>
-                  <div className="text-muted" style={{ fontSize: '0.8rem' }}>
-                    {t.codOptionDesc}
-                  </div>
+                <div className="d-flex flex-column gap-2">
+                  {razorpayConfigured ? (
+                    <RazorpayQrCard
+                      orderId={order.orderId}
+                      amount={order.totalPrice}
+                      compact
+                      onQrReady={setInvoiceQr}
+                      t={t}
+                    />
+                  ) : (
+                    <div className="modal-surface-muted p-3 rounded-3 small">
+                      <div className="d-flex justify-content-between align-items-center mb-1">
+                        <span className="fw-semibold text-success d-flex align-items-center gap-2">
+                          <Wallet size={15} />
+                          <span>{t.codOptionTitle}</span>
+                        </span>
+                        <strong className="text-success fs-6">₹{Number(order.totalPrice || 0).toFixed(2)}</strong>
+                      </div>
+                      <div className="text-muted" style={{ fontSize: '0.8rem' }}>
+                        {t.codOptionDesc}
+                      </div>
+                    </div>
+                  )}
+
                   {razorpayConfigured && canReview && (
-                    <div className="mt-2 pt-2 border-top" style={{ borderColor: 'var(--glass-border-darker)' }}>
+                    <div>
                       <button
                         type="button"
                         className="btn btn-glass-primary w-100 d-flex align-items-center justify-content-center gap-2 fw-semibold"

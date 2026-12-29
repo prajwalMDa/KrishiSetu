@@ -4,6 +4,7 @@ import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, CheckCircle2, ShoppingBag
 import { useApp } from '../context/AppContext';
 import { api } from '../api/client';
 import { openRazorpayCheckout } from '../utils/razorpay';
+import { RazorpayQrCard } from '../components/RazorpayQrCard';
 
 const CartQuantityControl = ({ item, onChangeQuantity }) => {
   const [draft, setDraft] = useState(String(item.quantity));
@@ -237,6 +238,8 @@ export const CartCheckoutPage = () => {
                   </div>
                 )}
               </div>
+            ) : razorpayConfig?.configured ? (
+              <RazorpayQrCard orderId={confirmedOrderId} amount={confirmedTotal} t={t} />
             ) : (
               <div className="modal-surface-muted p-3 rounded-3 text-start border border-success border-opacity-25">
                 <div className="d-flex align-items-center justify-content-between mb-1">

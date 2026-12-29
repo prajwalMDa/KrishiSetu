@@ -11,6 +11,7 @@ import { broadcastMarketEvent } from '../services/wsHub.js';
 import {
   getRazorpayConfig,
   createRazorpayOrder,
+  createRazorpayPaymentLink,
   verifyRazorpaySignature
 } from '../services/razorpay.js';
 
@@ -89,6 +90,64 @@ router.post('/razorpay/order', optionalAuth, asyncRoute(async (req, res) => {
   } catch (err) {
     res.status(err.statusCode || 500).json({
       error: err.message || 'Unable to initialize Razorpay order',
+      code: err.code || undefined
+    });
+  }
+}));
+
+/**
+ * Generates a live/test Razorpay Payment Link URL rendered as a scannable QR on invoices and order modals.
+ */
+router.post('/razorpay/qr', optionalAuth, asyncRoute(async (req, res) => {
+  const { orderId = null, amountInr = null, description = '' } = req.body || {};
+
+  let totalInr = Number(amountInr || 0);
+  let resolvedOrderId = '';
+  let resolvedDesc = description || 'KrishiSetu Karnataka Produce Payment';
+  let customerName = '';
+  let customerPhone = '';
+  let customerEmail = '';
+
+  if (orderId) {
+    const existing = await dbGet('SELECT * FROM orders WHERE order_id = ?', [orderId]);
+    if (!existing) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    if (existing.status === 'cancelled') {
+      return res.status(400).json({ error: 'Cancelled orders cannot generate a payment QR' });
+    }
+    if (existing.payment_status === 'paid') {
+      return res.json({
+        alreadyPaid: true,
+        orderId: existing.order_id,
+        razorpayPaymentId: existing.razorpay_payment_id || null
+      });
+    }
+    totalInr = Number(existing.total_price || 0);
+    resolvedOrderId = existing.order_id;
+    resolvedDesc = `KrishiSetu Order ${existing.order_id} - ${existing.crop_name}`;
+    customerName = existing.customer_name || '';
+    customerPhone = existing.customer_phone || '';
+    customerEmail = existing.buyer_email || '';
+  }
+
+  if (!Number.isFinite(totalInr) || totalInr < 1) {
+    return res.status(400).json({ error: 'Provide a valid orderId or amountInr (>= 1) for Razorpay QR.' });
+  }
+
+  try {
+    const link = await createRazorpayPaymentLink({
+      amountPaise: Math.round(totalInr * 100),
+      orderId: resolvedOrderId,
+      description: resolvedDesc,
+      customerName,
+      customerPhone,
+      customerEmail
+    });
+    res.status(201).json(link);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({
+      error: err.message || 'Unable to generate Razorpay QR link',
       code: err.code || undefined
     });
   }

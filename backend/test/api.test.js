@@ -477,6 +477,24 @@ test('Razorpay config, HMAC signature verification, and verified order creation 
     assert.equal(verifyBody.order.paymentMethod, 'razorpay');
     assert.equal(verifyBody.order.paymentStatus, 'paid');
     assert.equal(verifyBody.order.razorpayPaymentId, rzpLaterPaymentId);
+
+    // Already-paid order returns alreadyPaid: true cleanly on /api/payments/razorpay/qr
+    const paidQrRes = await fetch(`${baseUrl}/api/payments/razorpay/qr`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: codBody.orderId })
+    });
+    assert.equal(paidQrRes.status, 200);
+    const paidQrBody = await paidQrRes.json();
+    assert.equal(paidQrBody.alreadyPaid, true);
+
+    // Missing order returns 404 on /api/payments/razorpay/qr
+    const missingQrRes = await fetch(`${baseUrl}/api/payments/razorpay/qr`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: 'ORD-DOES-NOT-EXIST' })
+    });
+    assert.equal(missingQrRes.status, 404);
   } finally {
     if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
     else process.env.RAZORPAY_KEY_ID = prevKeyId;

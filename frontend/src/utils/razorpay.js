@@ -1,4 +1,29 @@
+import QRCode from 'qrcode';
+import { api } from '../api/client';
+
 let razorpayLoaderPromise = null;
+
+/**
+ * Generates a scannable Razorpay Payment Link QR code PNG data URL for invoices & modals.
+ */
+export async function generateRazorpayOrderQr({ orderId, amountInr, description }) {
+  const res = await api.createRazorpayQr({ orderId, amountInr, description });
+  if (res.alreadyPaid || !res.shortUrl) {
+    return res;
+  }
+  const qrDataUrl = await QRCode.toDataURL(res.shortUrl, {
+    width: 220,
+    margin: 1,
+    color: {
+      dark: '#14532d',
+      light: '#ffffff',
+    },
+  });
+  return {
+    ...res,
+    qrDataUrl,
+  };
+}
 
 /**
  * Dynamically loads the official Razorpay Standard Checkout script once per session.
