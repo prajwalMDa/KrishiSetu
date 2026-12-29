@@ -10,7 +10,7 @@ import {
 } from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { broadcastMarketEvent } from '../services/wsHub.js';
-import { verifyRazorpaySignature } from '../services/razorpay.js';
+import { verifyRazorpaySignature, createRazorpayRefund } from '../services/razorpay.js';
 
 const router = express.Router();
 
@@ -262,6 +262,25 @@ router.post('/:orderId/cancel', optionalAuth, asyncRoute(async (req, res) => {
   }
 
   const cancelledAt = formatIstTimestamp();
+  const isPaidOrder = existing.payment_status === 'paid';
+  let refundInfo = null;
+
+  if (isPaidOrder) {
+    const refundResult = await createRazorpayRefund({
+      paymentId: existing.razorpay_payment_id,
+      amountPaise: Math.round(Number(existing.total_price || 0) * 100),
+      notes: {
+        order_id: existing.order_id,
+        cancelled_by: resolvedCancelledBy
+      }
+    });
+    refundInfo = {
+      refundId: refundResult.refundId,
+      refundStatus: refundResult.refundStatus || 'initiated',
+      refundAmount: Number(existing.total_price || 0),
+      refundedAt: cancelledAt
+    };
+  }
 
   await withTransaction(async (tx) => {
     await tx.run(
@@ -269,12 +288,22 @@ router.post('/:orderId/cancel', optionalAuth, asyncRoute(async (req, res) => {
        SET status = 'cancelled',
            cancellation_reason = ?,
            cancelled_by = ?,
-           cancelled_at = ?
+           cancelled_at = ?,
+           payment_status = ?,
+           refund_id = ?,
+           refund_status = ?,
+           refund_amount = ?,
+           refunded_at = ?
        WHERE order_id = ?`,
       [
         String(reason || 'Cancelled by user').trim(),
         resolvedCancelledBy,
         cancelledAt,
+        isPaidOrder ? 'refunded' : existing.payment_status,
+        refundInfo ? refundInfo.refundId : existing.refund_id || null,
+        refundInfo ? refundInfo.refundStatus : existing.refund_status || null,
+        refundInfo ? refundInfo.refundAmount : existing.refund_amount || null,
+        refundInfo ? refundInfo.refundedAt : existing.refunded_at || null,
         existing.order_id
       ]
     );

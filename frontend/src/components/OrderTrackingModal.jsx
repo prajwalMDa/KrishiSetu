@@ -57,6 +57,7 @@ export const OrderTrackingModal = ({
 
   const isCancelled = order.status === 'cancelled';
   const isPaidOnline = order.paymentStatus === 'paid';
+  const isRefunded = order.paymentStatus === 'refunded' || Boolean(order.refundStatus);
   const stageIndex =
     order.status === 'pending'
       ? 0
@@ -146,9 +147,14 @@ export const OrderTrackingModal = ({
       </tr>
     </tbody>
   </table>
-  <div class="total">Total ${isPaidOnline ? 'Paid' : 'Payable / Settled'}: ₹${escapeHtml(order.totalPrice)}</div>
+  <div class="total">Total ${isRefunded ? 'Refunded' : isPaidOnline ? 'Paid' : 'Payable / Settled'}: ₹${escapeHtml(order.totalPrice)}</div>
   ${
-    isPaidOnline
+    isRefunded
+      ? `<div style="margin-top:16px; padding:12px; border:1px solid #86efac; background:#f0fdf4; border-radius:8px; font-size:13px; color:#14532d;">
+           <strong>Refund Initiated (Within 24 Hours)</strong><br/>
+           Amount: ₹${escapeHtml(order.refundAmount ?? order.totalPrice)} • Refund Ref: ${escapeHtml(order.refundId || 'Processing')}
+         </div>`
+      : isPaidOnline
       ? `<div style="margin-top:16px; padding:12px; border:1px solid #86efac; background:#f0fdf4; border-radius:8px; font-size:13px; color:#14532d;">
            <strong>Paid Online via Razorpay</strong><br/>
            Payment ID: ${escapeHtml(order.razorpayPaymentId || 'Verified')}${order.razorpayOrderId ? ` • Razorpay Order: ${escapeHtml(order.razorpayOrderId)}` : ''}
@@ -273,16 +279,30 @@ export const OrderTrackingModal = ({
           <div className="mb-4">
             <h6 className="small fw-bold text-uppercase text-muted mb-3">{t.deliveryTimelineTitle}</h6>
             {isCancelled ? (
-              <div className="p-3 rounded-3 border border-danger border-opacity-50 bg-danger bg-opacity-10 small">
-                <div className="fw-bold text-danger d-flex align-items-center gap-2 mb-1">
-                  <Ban size={16} />
-                  <span>{t.statusCancelled}</span>
+              <div className="d-flex flex-column gap-2">
+                <div className="p-3 rounded-3 border border-danger border-opacity-50 bg-danger bg-opacity-10 small">
+                  <div className="fw-bold text-danger d-flex align-items-center gap-2 mb-1">
+                    <Ban size={16} />
+                    <span>{t.statusCancelled}</span>
+                  </div>
+                  <div className="text-muted">
+                    {order.cancelledBy === 'seller' ? t.cancelledBySeller : t.cancelledByBuyer}
+                    {order.cancellationReason ? ` • ${order.cancellationReason}` : ''}
+                    {order.cancelledAt ? ` (${order.cancelledAt})` : ''}
+                  </div>
                 </div>
-                <div className="text-muted">
-                  {order.cancelledBy === 'seller' ? t.cancelledBySeller : t.cancelledByBuyer}
-                  {order.cancellationReason ? ` • ${order.cancellationReason}` : ''}
-                  {order.cancelledAt ? ` (${order.cancelledAt})` : ''}
-                </div>
+                {isRefunded && (
+                  <div className="p-3 rounded-3 border border-success border-opacity-50 bg-success bg-opacity-10 small">
+                    <div className="fw-bold text-success d-flex align-items-center gap-2 mb-1">
+                      <Clock size={15} />
+                      <span>{t.refundHeadline || 'Your cash will be refunded within 24 hours.'}</span>
+                    </div>
+                    <div className="text-muted">
+                      ₹{Number(order.refundAmount ?? order.totalPrice ?? 0).toFixed(2)} • {t.refundRefLabel || 'Refund Ref:'}{' '}
+                      <strong>{order.refundId || 'Initiated'}</strong>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="row g-2">

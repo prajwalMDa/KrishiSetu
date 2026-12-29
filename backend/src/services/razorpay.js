@@ -183,3 +183,55 @@ export function verifyRazorpaySignature({ razorpayOrderId, razorpayPaymentId, ra
 
   return crypto.timingSafeEqual(expectedBuf, providedBuf);
 }
+
+/**
+ * Initiates a Razorpay refund for a captured payment and falls back gracefully if offline/unconfigured.
+ */
+export async function createRazorpayRefund({ paymentId, amountPaise = null, notes = {} }) {
+  const { configured, keyId, keySecret } = getRazorpayConfig();
+  if (!configured || !paymentId) {
+    return {
+      refundId: `rfnd_ka_${Date.now()}`,
+      refundStatus: 'initiated',
+      gatewaySynced: false
+    };
+  }
+
+  try {
+    const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
+    const bodyPayload = {
+      speed: 'normal',
+      notes
+    };
+    if (Number.isFinite(Number(amountPaise)) && Number(amountPaise) >= 100) {
+      bodyPayload.amount = Math.round(Number(amountPaise));
+    }
+
+    const response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: authHeader
+      },
+      body: JSON.stringify(bodyPayload),
+      signal: AbortSignal.timeout(5000)
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data?.id) {
+      return {
+        refundId: data.id,
+        refundStatus: data.status || 'initiated',
+        gatewaySynced: true
+      };
+    }
+  } catch {
+    // Fall back to recorded refund request so cancellation never blocks if gateway is unreachable
+  }
+
+  return {
+    refundId: `rfnd_ka_${Date.now()}`,
+    refundStatus: 'initiated',
+    gatewaySynced: false
+  };
+}

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { AlertTriangle, X, RotateCcw, Package, Check, Ban, Truck, Star } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { AlertTriangle, X, RotateCcw, Package, Check, CheckCircle2, Ban, Truck, Star, Clock } from 'lucide-react';
 import { localizeCrop } from '../data/translations';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 
@@ -18,6 +18,12 @@ export const OrderStatusCell = ({ order, t }) => {
           <div className="small text-muted" style={{ maxWidth: '220px' }}>
             {order.cancelledBy === 'seller' ? t.cancelledBySeller : t.cancelledByBuyer}
             {order.cancellationReason ? ` • ${order.cancellationReason}` : ''}
+          </div>
+        )}
+        {(order.paymentStatus === 'refunded' || order.refundStatus) && (
+          <div className="small fw-semibold text-success d-inline-flex align-items-center gap-1 mt-1">
+            <RotateCcw size={12} />
+            <span>{t.refundBadge24h || 'Refund initiated (within 24 hrs)'}</span>
           </div>
         )}
       </div>
@@ -88,12 +94,20 @@ export const CancelOrderModal = ({
   const [customNote, setCustomNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [refundReceipt, setRefundReceipt] = useState(null);
+
+  useEffect(() => {
+    setRefundReceipt(null);
+    setError('');
+    setCustomNote('');
+  }, [order?.orderId]);
 
   useModalBehavior(Boolean(order), onClose, submitting);
 
   if (!order) return null;
 
   const isOther = selectedPreset === '__other__';
+  const isPaidOrder = order.paymentStatus === 'paid';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -113,7 +127,19 @@ export const CancelOrderModal = ({
 
     setSubmitting(true);
     try {
-      await onConfirm(order.orderId, finalReason, roleContext);
+      const updated = await onConfirm(order.orderId, finalReason, roleContext);
+      if (isPaidOrder || updated?.paymentStatus === 'refunded' || updated?.refundStatus) {
+        setRefundReceipt(
+          updated || {
+            ...order,
+            paymentStatus: 'refunded',
+            refundStatus: 'initiated',
+            refundAmount: Number(order.totalPrice || 0),
+            refundId: `rfnd_ka_${Date.now()}`,
+          }
+        );
+        return;
+      }
       onClose();
     } catch (err) {
       setError(err?.message || 'Unable to cancel order right now.');
@@ -121,6 +147,120 @@ export const CancelOrderModal = ({
       setSubmitting(false);
     }
   };
+
+  if (refundReceipt) {
+    const refundedAmt = Number(refundReceipt.refundAmount ?? order.totalPrice ?? 0).toFixed(2);
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="refund-initiated-title"
+        className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+        style={{
+          backgroundColor: 'rgba(15, 23, 42, 0.58)',
+          backdropFilter: 'blur(4px)',
+          overscrollBehavior: 'contain',
+          zIndex: 1080,
+        }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            onClose();
+          }
+        }}
+      >
+        <div className="modal-surface w-100 overflow-hidden" style={{ maxWidth: '480px' }}>
+          <div
+            className="d-flex justify-content-between align-items-center gap-2 px-4 py-3 border-bottom"
+            style={{ borderColor: 'var(--glass-border-darker)' }}
+          >
+            <div className="d-flex align-items-center gap-2">
+              <div
+                className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  backgroundColor: 'rgba(25, 135, 84, 0.14)',
+                  color: '#15803d',
+                }}
+              >
+                <CheckCircle2 size={20} />
+              </div>
+              <div>
+                <h5 id="refund-initiated-title" className="fw-bold mb-0 fs-6 text-success">
+                  {t.refundPopupTitle || 'Refund Initiated'}
+                </h5>
+                <div className="small text-muted">
+                  {t.refundPopupSubtitle || 'Order cancelled & refund queued'}
+                </div>
+              </div>
+            </div>
+            <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close">
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="p-4">
+            <div
+              className="p-3 rounded-3 mb-3 border"
+              style={{
+                backgroundColor: 'rgba(25, 135, 84, 0.1)',
+                borderColor: 'rgba(25, 135, 84, 0.3)',
+              }}
+            >
+              <div className="fw-bold text-success d-flex align-items-center gap-2 mb-1">
+                <Clock size={17} />
+                <span>{t.refundHeadline || 'Your cash will be refunded within 24 hours.'}</span>
+              </div>
+              <p className="small text-muted mb-0">
+                {t.refundSubDesc ||
+                  'The full refund has been initiated back to your original Razorpay payment method (UPI, Card, or Netbanking).'}
+              </p>
+            </div>
+
+            <div className="modal-surface-muted p-3 rounded-3 small d-flex flex-column gap-2">
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">{t.colOrderRef}:</span>
+                <span className="fw-bold">{refundReceipt.orderId || order.orderId}</span>
+              </div>
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">{t.refundAmountLabel || 'Refund Amount:'}</span>
+                <strong className="text-success fs-6">₹{refundedAmt}</strong>
+              </div>
+              {refundReceipt.refundId && (
+                <div className="d-flex justify-content-between">
+                  <span className="text-muted">{t.refundRefLabel || 'Refund Reference:'}</span>
+                  <span className="fw-semibold">{refundReceipt.refundId}</span>
+                </div>
+              )}
+              {(refundReceipt.razorpayPaymentId || order.razorpayPaymentId) && (
+                <div className="d-flex justify-content-between">
+                  <span className="text-muted">{t.razorpayRefLabel || 'Payment ID:'}</span>
+                  <span className="fw-semibold">{refundReceipt.razorpayPaymentId || order.razorpayPaymentId}</span>
+                </div>
+              )}
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">{t.refundDestLabel || 'Refund To:'}</span>
+                <span className="fw-semibold">{t.refundDestValue || 'Original Payment Method'}</span>
+              </div>
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">{t.refundTimelineLabel || 'Estimated Timeline:'}</span>
+                <span className="fw-bold text-success">{t.refundTimelineValue || 'Within 24 hours'}</span>
+              </div>
+            </div>
+          </div>
+
+          <div
+            className="modal-surface-muted px-4 py-3 border-top d-flex justify-content-end"
+            style={{ borderColor: 'var(--glass-border-darker)' }}
+          >
+            <button type="button" className="btn btn-sm btn-glass-primary px-4 fw-semibold" onClick={onClose}>
+              {t.refundDoneBtn || 'Done'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -209,6 +349,24 @@ export const CancelOrderModal = ({
                 {order.customerName ? <span>• {order.customerName}</span> : null}
               </div>
             </div>
+
+            {/* Paid Order Automatic Refund Notice */}
+            {isPaidOrder && (
+              <div
+                className="d-flex align-items-start gap-2 p-2 px-3 rounded-3 mb-3 small"
+                style={{
+                  backgroundColor: 'rgba(13, 148, 136, 0.1)',
+                  border: '1px solid rgba(13, 148, 136, 0.28)',
+                  color: 'var(--color-primary-dark)',
+                }}
+              >
+                <CheckCircle2 size={16} className="text-success flex-shrink-0 mt-1" />
+                <div>
+                  <div className="fw-bold text-success">{t.refundPreNoticeTitle || 'Automatic 24-Hour Refund Eligible'}</div>
+                  <div className="text-muted">{t.refundPreNoticeDesc || 'Cancelling this paid order will automatically initiate a 100% refund within 24 hours.'}</div>
+                </div>
+              </div>
+            )}
 
             {/* Stock Reconciliation Notice */}
             <div

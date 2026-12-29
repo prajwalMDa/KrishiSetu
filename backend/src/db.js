@@ -230,6 +230,10 @@ async function initPostgresSchema(pool) {
       payment_status TEXT NOT NULL DEFAULT 'pending',
       razorpay_order_id TEXT DEFAULT NULL,
       razorpay_payment_id TEXT DEFAULT NULL,
+      refund_id TEXT DEFAULT NULL,
+      refund_status TEXT DEFAULT NULL,
+      refund_amount DOUBLE PRECISION DEFAULT NULL,
+      refunded_at TEXT DEFAULT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
@@ -265,6 +269,10 @@ async function initPostgresSchema(pool) {
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'pending';
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_order_id TEXT DEFAULT NULL;
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_payment_id TEXT DEFAULT NULL;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_id TEXT DEFAULT NULL;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_status TEXT DEFAULT NULL;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_amount DOUBLE PRECISION DEFAULT NULL;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_at TEXT DEFAULT NULL;
   `);
 }
 
@@ -336,6 +344,10 @@ function initSqliteSchema(db) {
       payment_status TEXT NOT NULL DEFAULT 'pending',
       razorpay_order_id TEXT DEFAULT NULL,
       razorpay_payment_id TEXT DEFAULT NULL,
+      refund_id TEXT DEFAULT NULL,
+      refund_status TEXT DEFAULT NULL,
+      refund_amount REAL DEFAULT NULL,
+      refunded_at TEXT DEFAULT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -374,11 +386,17 @@ function initSqliteSchema(db) {
     'cancelled_by',
     'cancelled_at',
     'razorpay_order_id',
-    'razorpay_payment_id'
+    'razorpay_payment_id',
+    'refund_id',
+    'refund_status',
+    'refunded_at'
   ]) {
     if (!orderCols.includes(col)) {
       db.exec(`ALTER TABLE orders ADD COLUMN ${col} TEXT DEFAULT NULL;`);
     }
+  }
+  if (!orderCols.includes('refund_amount')) {
+    db.exec('ALTER TABLE orders ADD COLUMN refund_amount REAL DEFAULT NULL;');
   }
   if (!orderCols.includes('payment_method')) {
     db.exec("ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cod';");
@@ -709,6 +727,10 @@ export function mapOrderRow(row) {
     paymentStatus: row.payment_status || 'pending',
     razorpayOrderId: row.razorpay_order_id || null,
     razorpayPaymentId: row.razorpay_payment_id || null,
+    refundId: row.refund_id || null,
+    refundStatus: row.refund_status || null,
+    refundAmount: row.refund_amount !== null && row.refund_amount !== undefined ? Number(row.refund_amount) : null,
+    refundedAt: row.refunded_at || null,
     review: row.review_rating
       ? {
           rating: Number(row.review_rating),

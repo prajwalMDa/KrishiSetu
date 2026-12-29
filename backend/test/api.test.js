@@ -495,6 +495,21 @@ test('Razorpay config, HMAC signature verification, and verified order creation 
       body: JSON.stringify({ orderId: 'ORD-DOES-NOT-EXIST' })
     });
     assert.equal(missingQrRes.status, 404);
+
+    // Cancelling a paid Razorpay order automatically triggers refund metadata + 24h status
+    const cancelPaidRes = await fetch(`${baseUrl}/api/orders/${encodeURIComponent(codBody.orderId)}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'Changed delivery schedule', cancelledBy: 'buyer' })
+    });
+    assert.equal(cancelPaidRes.status, 200);
+    const cancelPaidBody = await cancelPaidRes.json();
+    assert.equal(cancelPaidBody.order.status, 'cancelled');
+    assert.equal(cancelPaidBody.order.paymentStatus, 'refunded');
+    assert.equal(cancelPaidBody.order.refundStatus, 'initiated');
+    assert.ok(cancelPaidBody.order.refundId);
+    assert.ok(cancelPaidBody.order.refundAmount > 0);
+    assert.ok(cancelPaidBody.order.refundedAt);
   } finally {
     if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
     else process.env.RAZORPAY_KEY_ID = prevKeyId;

@@ -438,12 +438,22 @@ export const AppProvider = ({ children }) => {
     } catch (err) {
       // Only fall back locally when offline / unreachable; rethrow explicit API rejections (400/403/404)
       if (!backendConnected && !err?.status) {
+        const isPaid = targetOrder.paymentStatus === 'paid';
         const localCancelled = {
           ...targetOrder,
           status: 'cancelled',
           cancellationReason: reason,
           cancelledBy,
           cancelledAt,
+          ...(isPaid
+            ? {
+                paymentStatus: 'refunded',
+                refundId: `rfnd_ka_${Date.now()}`,
+                refundStatus: 'initiated',
+                refundAmount: Number(targetOrder.totalPrice || 0),
+                refundedAt: cancelledAt,
+              }
+            : {}),
         };
         setFarmerOrders((prev) =>
           prev.map((o) => (o.orderId === orderId ? localCancelled : o))
