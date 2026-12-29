@@ -670,7 +670,11 @@ export const FarmerPortalPage = () => {
                 Live Storefront Preview
               </div>
               <div className="glass-card overflow-hidden mb-3">
-                <div className="position-relative" style={{ height: '165px', backgroundColor: '#eef5ef' }}>
+                <label
+                  className="position-relative d-block m-0"
+                  style={{ height: '165px', backgroundColor: '#eef5ef', cursor: 'pointer' }}
+                  title="Click to upload crop photo"
+                >
                   <img
                     src={formData.imageUrl.trim() || getCategoryFallbackImage(formData.category, formData.cropName)}
                     alt={formData.cropName || 'Harvest Preview'}
@@ -679,10 +683,16 @@ export const FarmerPortalPage = () => {
                       e.currentTarget.src = getCategoryFallbackImage(formData.category, formData.cropName);
                     }}
                   />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="d-none"
+                    onChange={(e) => handleImageUpload(e, (url) => setFormData({ ...formData, imageUrl: url }))}
+                  />
                   <span className="position-absolute top-0 start-0 m-2 badge bg-white text-dark shadow-sm">
                     {formData.produceType === 'organic' ? t.practiceOrg : t.practiceConv}
                   </span>
-                </div>
+                </label>
                 <div className="p-3">
                   <div className="d-flex justify-content-between align-items-start gap-2 mb-1">
                     <h6 className="fw-bold mb-0 text-dark">
