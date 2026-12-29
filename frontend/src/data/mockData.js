@@ -12,7 +12,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 650,
     harvestDate: '2026-12-14',
     produceType: 'conventional',
-    imageUrl: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-1.jpg',
     description: 'Freshly plucked vine-ripened tomatoes from Kolar agricultural belt. High solid weight, ideal for commercial kitchens and households.',
     pickupLocation: 'Nandi Valley Agro Yard, Srinivasapura Road, Kolar',
     deliveryAvailable: true
@@ -30,7 +30,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 1400,
     harvestDate: '2026-12-12',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-2.jpg',
     description: 'Zero chemical certified organic red onions. Naturally sun-cured for prolonged cellar shelf life.',
     pickupLocation: 'Kabini Natural Farm, Bilikere Hub, Hunsur, Mysuru',
     deliveryAvailable: true
@@ -48,7 +48,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 310,
     harvestDate: '2026-12-15',
     produceType: 'conventional',
-    imageUrl: 'https://images.unsplash.com/photo-1563565375-f3fdfdbefa83?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-6.jpg',
     description: 'Thick walled greenhouse grade bell peppers. Picked under controlled morning temperatures.',
     pickupLocation: 'Nandi Valley Agro Yard, Srinivasapura Road, Kolar',
     deliveryAvailable: true
@@ -66,7 +66,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 920,
     harvestDate: '2026-12-13',
     produceType: 'conventional',
-    imageUrl: 'https://images.unsplash.com/photo-1572974689461-bae140aef61d?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-7.jpg',
     description: 'Clean, thin-skinned sandy loam potatoes harvested across Hassan plateau estates.',
     pickupLocation: 'Hemavathi Agro Depot, Arkalgud Road, Hassan',
     deliveryAvailable: true
@@ -84,7 +84,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 480,
     harvestDate: '2026-12-15',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1785627974604-085cdee1fa42?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-8.jpg',
     description: 'Sweet crunchy orange carrots grown under drip irrigation without synthetic residues.',
     pickupLocation: 'Skandagiri Natural Farm, Chikkaballapur',
     deliveryAvailable: true
@@ -102,7 +102,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 290,
     harvestDate: '2026-12-16',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1557844352-761f2565b576?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-9.jpg',
     description: 'Snap-fresh green French beans picked at dawn in Malnad hill plots.',
     pickupLocation: 'Badra Valley Collection Shed, Mudigere',
     deliveryAvailable: true
@@ -120,7 +120,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 410,
     harvestDate: '2026-12-10',
     produceType: 'conventional',
-    imageUrl: 'https://images.unsplash.com/photo-1572974689461-bae140aef61d?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-10.jpg',
     description: 'GI-tagged wrinkled deep-red Byadagi chillies renowned for mild heat and rich natural color.',
     pickupLocation: 'Haveri Spice Grading Center, Byadagi APMC',
     deliveryAvailable: true
@@ -138,7 +138,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 260,
     harvestDate: '2026-12-15',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1787697783758-92d91d9ab2cb?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-11.jpg',
     description: 'Creamy, thin-skinned heirloom purple brinjal cultivated with neem-cake compost.',
     pickupLocation: 'Ghataprabha Farm Gate, Savadatti, Belagavi',
     deliveryAvailable: true
@@ -156,7 +156,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 350,
     harvestDate: '2026-12-16',
     produceType: 'conventional',
-    imageUrl: 'https://images.unsplash.com/photo-1788511054723-b9fc2f4047ac?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-12.jpg',
     description: 'Compact snow-white curds wrapped in fresh outer leaves to protect texture.',
     pickupLocation: 'Hemavathi Agro Depot, Arkalgud Road, Hassan',
     deliveryAvailable: true
@@ -174,7 +174,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 220,
     harvestDate: '2026-12-14',
     produceType: 'conventional',
-    imageUrl: 'https://images.unsplash.com/photo-1582979512210-99b6a53386f9?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-4.jpg',
     description: 'GI Tagged authentic Devanahalli pink pulp pomelo. Naturally sweet with distinct citrus aroma.',
     pickupLocation: 'Nandi Foothill Orchards, NH 44, Devanahalli',
     deliveryAvailable: true
@@ -192,7 +192,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 380,
     harvestDate: '2026-12-15',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1668968554885-c08ad72c2133?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-13.jpg',
     description: 'GI-protected aromatic Nanjangud Rasabale bananas ripened naturally without carbide.',
     pickupLocation: 'Kapila River Orchard, Nanjangud',
     deliveryAvailable: true
@@ -210,7 +210,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 190,
     harvestDate: '2026-12-13',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1501746877-14782df58970?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-14.jpg',
     description: 'Hay-ripened golden Badami/Alphonso mangoes with dense, fiberless saffron pulp.',
     pickupLocation: 'Arkavathi Mango Estate, Channapatna',
     deliveryAvailable: true
@@ -228,7 +228,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 420,
     harvestDate: '2026-12-14',
     produceType: 'conventional',
-    imageUrl: 'https://images.unsplash.com/photo-1654648742474-7f22ca616d0b?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-15.jpg',
     description: 'Deep-ruby arils bursting with sweet juice from northern Karnataka black-cotton soil orchards.',
     pickupLocation: 'Krishna Valley Fruit Yard, Indi Road, Vijayapura',
     deliveryAvailable: true
@@ -246,7 +246,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 310,
     harvestDate: '2026-12-15',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1582979512210-99b6a53386f9?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-16.jpg',
     description: 'Shade-grown Kodagu loose-jacket mandarin oranges with balanced sweet-tangy acidity.',
     pickupLocation: 'Cauvery Estate Collection Center, Madikeri',
     deliveryAvailable: true
@@ -264,7 +264,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 275,
     harvestDate: '2026-12-16',
     produceType: 'conventional',
-    imageUrl: 'https://images.unsplash.com/photo-1764390745171-d20ae765eb1f?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-17.jpg',
     description: 'Sweet purple Bangalore Blue heirloom grapes ideal for fresh eating and cold-pressed juices.',
     pickupLocation: 'Nandi Foothill Orchards, NH 44, Devanahalli',
     deliveryAvailable: true
@@ -282,7 +282,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 2800,
     harvestDate: '2026-12-05',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-3.jpg',
     description: 'Traditional unpolished aromatic Sona Masoori single-origin grain.',
     pickupLocation: 'Malaprabha Agro Storage, Kelageri Road, Dharwad',
     deliveryAvailable: true
@@ -300,7 +300,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 1650,
     harvestDate: '2026-12-08',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1770617475579-db217d1c6059?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-18.jpg',
     description: 'Cleaned stone-free Mandya Indaf Ragi grain rich in calcium and dietary fiber.',
     pickupLocation: 'Shimsha Grain Mill, Maddur, Mandya',
     deliveryAvailable: true
@@ -318,7 +318,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 980,
     harvestDate: '2026-12-06',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-19.jpg',
     description: 'Unpolished royal heritage red-branned Mysuru paddy variety.',
     pickupLocation: 'Kapila River Grain Barn, Periyapatna',
     deliveryAvailable: true
@@ -336,7 +336,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 1120,
     harvestDate: '2026-12-09',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1770617475579-db217d1c6059?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-20.jpg',
     description: 'GI-tagged Bhima valley Kalaburagi Tur Dal split naturally without artificial oil polishing.',
     pickupLocation: 'Deccan Pulse Silos, Sedam Road, Kalaburagi',
     deliveryAvailable: true
@@ -354,7 +354,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 1500,
     harvestDate: '2026-12-07',
     produceType: 'conventional',
-    imageUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-21.jpg',
     description: 'White Maldandi winter Jowar harvested in North Karnataka, prized for soft Jolada Rotti.',
     pickupLocation: 'Almatti Grain Depot, Bagalkote',
     deliveryAvailable: true
@@ -372,7 +372,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 340,
     harvestDate: '2026-12-16',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1576045057995-568f588f82fb?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-5.jpg',
     description: 'Crisp pesticide-free spinach cultivated using rainwater harvesting in the Western Ghats foothills.',
     pickupLocation: 'Sahyadri Greenhouses, Tirthahalli Road, Shivamogga',
     deliveryAvailable: true
@@ -390,7 +390,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 450,
     harvestDate: '2026-12-16',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1576045057995-568f588f82fb?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-22.jpg',
     description: 'Fragrant naati-variety coriander bunches tied fresh at sunrise with intact roots.',
     pickupLocation: 'Kaggalipura Polyhouse Gate, Kanakapura Road',
     deliveryAvailable: true
@@ -408,7 +408,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 320,
     harvestDate: '2026-12-16',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1557844352-761f2565b576?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-23.jpg',
     description: 'Tender aromatic fenugreek (Menthe Soppu) bunches grown organically using Panchagavya.',
     pickupLocation: 'Kaggalipura Polyhouse Gate, Kanakapura Road',
     deliveryAvailable: true
@@ -426,7 +426,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 380,
     harvestDate: '2026-12-16',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1576045057995-568f588f82fb?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-24.jpg',
     description: 'Deep-green heirloom Malnad curry leaves packed with natural essential oils.',
     pickupLocation: 'Badra Valley Collection Shed, Mudigere',
     deliveryAvailable: true
@@ -444,7 +444,7 @@ export const INITIAL_PRODUCTS = [
     stockQuantity: 410,
     harvestDate: '2026-12-16',
     produceType: 'organic',
-    imageUrl: 'https://images.unsplash.com/photo-1557844352-761f2565b576?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '/images/crops/prod-25.jpg',
     description: 'Bright cooling Pudina (mint) stalks washed in filtered borewell water before packing.',
     pickupLocation: 'Skandagiri Natural Farm, Nelamangala Hub',
     deliveryAvailable: true

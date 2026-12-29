@@ -555,6 +555,17 @@ async function seedInitialData() {
     );
   }
 
+  const imageSyncFlag = await dbGet("SELECT value FROM app_meta WHERE key = 'seed_images_v3'");
+  if (!imageSyncFlag) {
+    for (const p of SEED_PRODUCTS) {
+      await dbRun('UPDATE products SET image_url = ? WHERE id = ?', [p.imageUrl, p.id]);
+    }
+    await dbRun(
+      `INSERT INTO app_meta (key, value) VALUES ('seed_images_v3', '1')
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`
+    );
+  }
+
   const orderCountRow = await dbGet('SELECT COUNT(*) AS count FROM orders');
   if (Number(orderCountRow?.count || 0) === 0) {
     const seedOrders = [
