@@ -653,8 +653,10 @@ export async function ensureDatabaseInitialized() {
   return initializeDatabase();
 }
 
-export function getEffectiveMinOrderQty(stockQuantity, minOrderQty = 5) {
-  const baseMin = Math.max(1, Math.round(Number(minOrderQty || 5)));
+export const PLATFORM_MIN_ORDER_QTY = 5;
+
+export function getEffectiveMinOrderQty(stockQuantity, minOrderQty = PLATFORM_MIN_ORDER_QTY) {
+  const baseMin = Math.max(PLATFORM_MIN_ORDER_QTY, Math.round(Number(minOrderQty || PLATFORM_MIN_ORDER_QTY)));
   const stock = Math.max(0, Number(stockQuantity || 0));
   return stock > 0 ? Math.min(stock, baseMin) : baseMin;
 }
@@ -671,7 +673,7 @@ export function mapProductRow(row, reviewStats = null, recentReviews = []) {
     pricePerUnit: Number(row.price_per_unit),
     unit: row.unit,
     stockQuantity: Number(row.stock_quantity),
-    minOrderQty: Math.max(1, Number(row.min_order_qty || 5)),
+    minOrderQty: Math.max(PLATFORM_MIN_ORDER_QTY, Number(row.min_order_qty || PLATFORM_MIN_ORDER_QTY)),
     harvestDate: row.harvest_date,
     produceType: row.produce_type,
     imageUrl: row.image_url,

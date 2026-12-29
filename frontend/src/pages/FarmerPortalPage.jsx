@@ -40,8 +40,12 @@ export const FarmerPortalPage = () => {
   const [cancelTarget, setCancelTarget] = useState(null);
   const [trackingTarget, setTrackingTarget] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
+  const [editErrorMsg, setEditErrorMsg] = useState(null);
 
-  useModalBehavior(Boolean(editingProduct), () => setEditingProduct(null));
+  useModalBehavior(Boolean(editingProduct), () => {
+    setEditingProduct(null);
+    setEditErrorMsg(null);
+  });
 
   const myProducts = products.filter((p) => p.farmerId === userId);
   const mySalesOrders = farmerOrders.filter(
@@ -78,23 +82,42 @@ export const FarmerPortalPage = () => {
   const handleFormSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg(null);
-    if (!formData.cropName.trim() || formData.pricePerUnit <= 0 || formData.stockQuantity <= 0) {
-      setErrorMsg('Please enter a valid crop name, price, and stock quantity.');
+    const price = Number(formData.pricePerUnit);
+    const stock = Number(formData.stockQuantity);
+    const minQty = Math.round(Number(formData.minOrderQty));
+
+    if (!formData.cropName.trim() || !Number.isFinite(price) || price <= 0) {
+      setErrorMsg('Please enter a valid crop name and price greater than ₹0.');
       return;
     }
-    const minQty = Math.max(1, Math.round(Number(formData.minOrderQty || 5)));
-    if (minQty > formData.stockQuantity) {
-      setErrorMsg('Minimum order quantity cannot exceed available stock.');
+    if (!Number.isFinite(stock) || stock <= 0) {
+      setErrorMsg('Stock quantity must be greater than 0.');
+      return;
+    }
+    if (!Number.isFinite(minQty) || minQty < 5) {
+      setErrorMsg('Minimum order quantity must be at least 5.');
+      return;
+    }
+    if (stock < minQty) {
+      setErrorMsg(`Available stock (${stock}) cannot be less than minimum order quantity (${minQty}).`);
       return;
     }
 
-    await addProduct({
-      ...formData,
-      farmerId: userId,
-      farmerName: userName || 'KrishiSetu Member',
-      farmerLocality: userLocality || 'Karnataka, India',
-      farmerVerified: true
-    });
+    try {
+      await addProduct({
+        ...formData,
+        pricePerUnit: price,
+        stockQuantity: Math.round(stock),
+        minOrderQty: minQty,
+        farmerId: userId,
+        farmerName: userName || 'KrishiSetu Member',
+        farmerLocality: userLocality || 'Karnataka, India',
+        farmerVerified: true
+      });
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not publish harvest listing.');
+      return;
+    }
 
     setNotificationMsg(`Listing "${formData.cropName}" has been published under ${userName}.`);
     setFormData((prev) => ({ ...prev, cropName: '', description: '' }));
@@ -113,16 +136,44 @@ export const FarmerPortalPage = () => {
     }
   };
 
-  const handleEditSave = (e) => {
+  const handleEditSave = async (e) => {
     e.preventDefault();
     if (!editingProduct) return;
-    updateProduct(editingProduct.id, {
-      pricePerUnit: Number(editingProduct.pricePerUnit),
-      stockQuantity: Number(editingProduct.stockQuantity),
-      minOrderQty: Math.max(1, Math.round(Number(editingProduct.minOrderQty || 5))),
-      harvestDate: editingProduct.harvestDate,
-      description: editingProduct.description,
-    });
+    setEditErrorMsg(null);
+    const price = Number(editingProduct.pricePerUnit);
+    const stock = Number(editingProduct.stockQuantity);
+    const minQty = Math.round(Number(editingProduct.minOrderQty));
+
+    if (!Number.isFinite(price) || price <= 0) {
+      setEditErrorMsg('Price per unit must be greater than ₹0.');
+      return;
+    }
+    if (!Number.isFinite(stock) || stock <= 0) {
+      setEditErrorMsg('Stock quantity must be greater than 0.');
+      return;
+    }
+    if (!Number.isFinite(minQty) || minQty < 5) {
+      setEditErrorMsg('Minimum order quantity must be at least 5.');
+      return;
+    }
+    if (stock < minQty) {
+      setEditErrorMsg(`Available stock (${stock}) cannot be less than minimum order quantity (${minQty}).`);
+      return;
+    }
+
+    try {
+      await updateProduct(editingProduct.id, {
+        pricePerUnit: price,
+        stockQuantity: Math.round(stock),
+        minOrderQty: minQty,
+        harvestDate: editingProduct.harvestDate,
+        description: editingProduct.description,
+      });
+    } catch (err) {
+      setEditErrorMsg(err.message || 'Could not update listing.');
+      return;
+    }
+
     setNotificationMsg(`Updated "${editingProduct.cropName}" stock & pricing.`);
     setEditingProduct(null);
     setTimeout(() => setNotificationMsg(null), 3500);
@@ -278,7 +329,13 @@ export const FarmerPortalPage = () => {
                       <button
                         className="btn btn-glass-outline btn-sm py-0 px-2 me-1"
                         title={t.editListingTitle}
-                        onClick={() => setEditingProduct({ ...item })}
+                        onClick={() => {
+                          setEditingProduct({
+                            ...item,
+                            minOrderQty: item.minOrderQty ?? 5
+                          });
+                          setEditErrorMsg(null);
+                        }}
                       >
                         <Edit size={13} />
                       </button>
@@ -472,7 +529,7 @@ export const FarmerPortalPage = () => {
                   required
                   className="form-control glass-input"
                   value={formData.pricePerUnit}
-                  onChange={(e) => setFormData({ ...formData, pricePerUnit: Number(e.target.value) })}
+                  onChange={(e) => setFormData({ ...formData, pricePerUnit: e.target.value })}
                 />
               </div>
 
@@ -494,24 +551,23 @@ export const FarmerPortalPage = () => {
                 <label className="form-label small fw-semibold">{t.stockReq}</label>
                 <input
                   type="number"
-                  min="1"
+                  min="5"
                   required
                   className="form-control glass-input"
                   value={formData.stockQuantity}
-                  onChange={(e) => setFormData({ ...formData, stockQuantity: Number(e.target.value) })}
+                  onChange={(e) => setFormData({ ...formData, stockQuantity: e.target.value })}
                 />
               </div>
 
               <div className="col-6 col-md-3">
-                <label className="form-label small fw-semibold">Min Order Qty *</label>
+                <label className="form-label small fw-semibold">Min Order Qty * (min 5)</label>
                 <input
                   type="number"
-                  min="1"
-                  max={formData.stockQuantity || 99999}
+                  min="5"
                   required
                   className="form-control glass-input"
                   value={formData.minOrderQty}
-                  onChange={(e) => setFormData({ ...formData, minOrderQty: Math.max(1, Number(e.target.value)) })}
+                  onChange={(e) => setFormData({ ...formData, minOrderQty: e.target.value })}
                 />
               </div>
 
@@ -660,11 +716,19 @@ export const FarmerPortalPage = () => {
                 <button
                   type="button"
                   className="btn-close"
-                  onClick={() => setEditingProduct(null)}
+                  onClick={() => {
+                    setEditingProduct(null);
+                    setEditErrorMsg(null);
+                  }}
                 ></button>
               </div>
               <form onSubmit={handleEditSave}>
                 <div className="modal-body p-3 p-md-4 bg-white bg-opacity-60">
+                  {editErrorMsg && (
+                    <div className="alert alert-danger py-2 small mb-3" role="alert">
+                      {editErrorMsg}
+                    </div>
+                  )}
                   <div className="row g-3">
                     <div className="col-6">
                       <label className="form-label small fw-semibold">{t.priceReq}</label>
@@ -681,7 +745,7 @@ export const FarmerPortalPage = () => {
                       <label className="form-label small fw-semibold">{t.stockReq}</label>
                       <input
                         type="number"
-                        min="0"
+                        min="5"
                         required
                         className="form-control glass-input"
                         value={editingProduct.stockQuantity}
@@ -689,10 +753,10 @@ export const FarmerPortalPage = () => {
                       />
                     </div>
                     <div className="col-6">
-                      <label className="form-label small fw-semibold">Min Order Qty *</label>
+                      <label className="form-label small fw-semibold">Min Order Qty * (min 5)</label>
                       <input
                         type="number"
-                        min="1"
+                        min="5"
                         required
                         className="form-control glass-input"
                         value={editingProduct.minOrderQty ?? 5}

@@ -4,7 +4,8 @@ import {
   dbRun,
   asyncRoute,
   mapProductRow,
-  fetchProductsWithRatings
+  fetchProductsWithRatings,
+  PLATFORM_MIN_ORDER_QTY
 } from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { broadcastMarketEvent } from '../services/wsHub.js';
@@ -80,13 +81,21 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
     farmerLocality = 'Kolar APMC Mandi Belt, Karnataka'
   } = body;
 
-  if (!cropName || Number(pricePerUnit) <= 0 || Number(stockQuantity) < 0 || !harvestDate) {
-    return res.status(400).json({ error: 'Invalid or missing produce fields' });
+  if (!cropName || Number(pricePerUnit) <= 0 || !Number.isFinite(Number(stockQuantity)) || Number(stockQuantity) <= 0 || !harvestDate) {
+    return res.status(400).json({ error: 'Crop name, price (> 0), stock (> 0), and harvest date are required' });
   }
 
-  const normalizedMinOrderQty = Math.max(1, Math.round(Number(minOrderQty || 5)));
-  if (Number(stockQuantity) > 0 && normalizedMinOrderQty > Number(stockQuantity)) {
-    return res.status(400).json({ error: 'Minimum order quantity cannot exceed available stock' });
+  const rawMin = minOrderQty === undefined || minOrderQty === null || minOrderQty === ''
+    ? PLATFORM_MIN_ORDER_QTY
+    : Number(minOrderQty);
+  if (!Number.isFinite(rawMin) || Math.round(rawMin) < PLATFORM_MIN_ORDER_QTY) {
+    return res.status(400).json({ error: `Minimum order quantity must be at least ${PLATFORM_MIN_ORDER_QTY}` });
+  }
+  const normalizedMinOrderQty = Math.round(rawMin);
+  if (normalizedMinOrderQty > Number(stockQuantity)) {
+    return res.status(400).json({
+      error: `Available stock must be at least the minimum order quantity (${normalizedMinOrderQty})`
+    });
   }
 
   const id = `prod-ka-${Date.now()}`;
@@ -136,16 +145,32 @@ router.patch('/:id', optionalAuth, asyncRoute(async (req, res) => {
   const {
     pricePerUnit = existing.price_per_unit,
     stockQuantity = existing.stock_quantity,
-    minOrderQty = existing.min_order_qty,
+    minOrderQty,
     harvestDate = existing.harvest_date,
     description = existing.description,
     cropName = existing.crop_name
   } = req.body || {};
 
-  const normalizedStock = Math.max(0, Number(stockQuantity));
-  const normalizedMinOrderQty = Math.max(1, Math.round(Number(minOrderQty || existing.min_order_qty || 5)));
-  if (normalizedStock > 0 && normalizedMinOrderQty > normalizedStock) {
-    return res.status(400).json({ error: 'Minimum order quantity cannot exceed available stock' });
+  const normalizedPrice = Number(pricePerUnit);
+  const normalizedStock = Number(stockQuantity);
+  if (!Number.isFinite(normalizedPrice) || normalizedPrice <= 0) {
+    return res.status(400).json({ error: 'Price per unit must be greater than 0' });
+  }
+  if (!Number.isFinite(normalizedStock) || normalizedStock <= 0) {
+    return res.status(400).json({ error: 'Stock quantity must be greater than 0' });
+  }
+
+  const rawMin = minOrderQty === undefined || minOrderQty === null || minOrderQty === ''
+    ? Math.max(PLATFORM_MIN_ORDER_QTY, Number(existing.min_order_qty || PLATFORM_MIN_ORDER_QTY))
+    : Number(minOrderQty);
+  if (!Number.isFinite(rawMin) || Math.round(rawMin) < PLATFORM_MIN_ORDER_QTY) {
+    return res.status(400).json({ error: `Minimum order quantity must be at least ${PLATFORM_MIN_ORDER_QTY}` });
+  }
+  const normalizedMinOrderQty = Math.round(rawMin);
+  if (normalizedMinOrderQty > normalizedStock) {
+    return res.status(400).json({
+      error: `Available stock must be at least the minimum order quantity (${normalizedMinOrderQty})`
+    });
   }
 
   await dbRun(
@@ -154,8 +179,8 @@ router.patch('/:id', optionalAuth, asyncRoute(async (req, res) => {
      WHERE id = ?`,
     [
       String(cropName),
-      Number(pricePerUnit),
-      normalizedStock,
+      normalizedPrice,
+      Math.round(normalizedStock),
       normalizedMinOrderQty,
       String(harvestDate),
       String(description),

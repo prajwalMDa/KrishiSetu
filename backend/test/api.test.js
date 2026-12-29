@@ -119,6 +119,39 @@ test('Auth register, login, and /me flow works cleanly', async () => {
 });
 
 test('Product CRUD + transactional Order decrements stock atomically', async () => {
+  // Reject publishing with 0 stock or minOrderQty < 5
+  const zeroStockRes = await fetch(`${baseUrl}/api/products`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      cropName: 'Zero Stock Crop',
+      category: 'Vegetables',
+      pricePerUnit: 25,
+      unit: 'kg',
+      stockQuantity: 0,
+      minOrderQty: 5,
+      harvestDate: '2026-12-11',
+      produceType: 'organic'
+    })
+  });
+  assert.equal(zeroStockRes.status, 400);
+
+  const lowMinRes = await fetch(`${baseUrl}/api/products`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      cropName: 'Low Min Crop',
+      category: 'Vegetables',
+      pricePerUnit: 25,
+      unit: 'kg',
+      stockQuantity: 40,
+      minOrderQty: 1,
+      harvestDate: '2026-12-11',
+      produceType: 'organic'
+    })
+  });
+  assert.equal(lowMinRes.status, 400);
+
   const createRes = await fetch(`${baseUrl}/api/products`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -143,6 +176,21 @@ test('Product CRUD + transactional Order decrements stock atomically', async () 
   });
   assert.equal(patchRes.status, 200);
   assert.equal((await patchRes.json()).product.pricePerUnit, 28);
+
+  // Reject editing stock to 0 or minOrderQty < 5
+  const badPatchStock = await fetch(`${baseUrl}/api/products/${created.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ stockQuantity: 0 })
+  });
+  assert.equal(badPatchStock.status, 400);
+
+  const badPatchMin = await fetch(`${baseUrl}/api/products/${created.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ minOrderQty: 1 })
+  });
+  assert.equal(badPatchMin.status, 400);
 
   // Reject order below minimum order quantity (1 kg < default 5 kg)
   const lowQtyRes = await fetch(`${baseUrl}/api/orders`, {
@@ -279,7 +327,7 @@ test('Multi-user trade isolation: sellerId and buyerId are tracked separately pe
       pricePerUnit: 20,
       unit: 'kg',
       stockQuantity: 30,
-      minOrderQty: 3,
+      minOrderQty: 5,
       harvestDate: '2026-12-11',
       produceType: 'organic'
     })
@@ -307,7 +355,7 @@ test('Multi-user trade isolation: sellerId and buyerId are tracked separately pe
       Authorization: `Bearer ${farmerLogin.token}`
     },
     body: JSON.stringify({
-      items: [{ productId: created.product.id, quantity: 3 }],
+      items: [{ productId: created.product.id, quantity: 5 }],
       customerName: farmerLogin.user.name,
       customerPhone: '+91 99000 11111',
       customerAddress: 'Kolar APMC Belt',

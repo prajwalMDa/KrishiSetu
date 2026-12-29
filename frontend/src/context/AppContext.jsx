@@ -6,7 +6,7 @@ import { api, getMarketWebSocketUrl } from '../api/client';
 const AppContext = createContext(undefined);
 
 export function getEffectiveMinOrderQty(product) {
-  const baseMin = Math.max(1, Math.round(Number(product?.minOrderQty || 5)));
+  const baseMin = Math.max(5, Math.round(Number(product?.minOrderQty || 5)));
   const stock = Math.max(0, Number(product?.stockQuantity || 0));
   return stock > 0 ? Math.min(stock, baseMin) : baseMin;
 }
@@ -290,8 +290,10 @@ export const AppProvider = ({ children }) => {
         setBackendConnected(true);
         return res.product;
       }
-    } catch {
-      // Fallback to local state if backend is offline
+    } catch (err) {
+      if (backendConnected) {
+        throw err;
+      }
     }
 
     const newProd = {
@@ -303,18 +305,17 @@ export const AppProvider = ({ children }) => {
   };
 
   const updateProduct = async (productId, updatedFields) => {
-    setProducts((prev) =>
-      prev.map((prod) => (prod.id === productId ? { ...prod, ...updatedFields } : prod))
-    );
-
-    try {
+    if (backendConnected) {
       const res = await api.updateProduct(productId, updatedFields);
       if (res.product) {
         setProducts((prev) => prev.map((prod) => (prod.id === productId ? res.product : prod)));
       }
-    } catch {
-      // Optimistic local state preserved
+      return res.product;
     }
+
+    setProducts((prev) =>
+      prev.map((prod) => (prod.id === productId ? { ...prod, ...updatedFields } : prod))
+    );
   };
 
   const deleteProduct = async (productId) => {
