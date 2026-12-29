@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import nodemailer from 'nodemailer';
 import { dbGet, dbRun } from '../db.js';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
@@ -86,11 +87,64 @@ function hashOtp(normalized, purpose, code) {
     .digest('hex');
 }
 
+async function sendEmailViaGmail({ to, code, purpose }) {
+  const pass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+  const user = (process.env.GMAIL_USER || (pass ? 'krishisetu.helpdesk@gmail.com' : '')).trim();
+  if (!user || !pass) return { attempted: false };
+
+  const transporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user, pass }
+  });
+
+  const actionLabel =
+    purpose === 'signup'
+      ? 'account registration'
+      : purpose === 'reset'
+        ? 'password reset'
+        : 'account sign in';
+
+  await transporter.sendMail({
+    from: `KrishiSetu Karnataka <${user}>`,
+    to,
+    subject: `${code} is your KrishiSetu verification code`,
+    text: `Your 6-digit KrishiSetu OTP for ${actionLabel} is ${code}. It is valid for 5 minutes. Never share this code with anyone.`,
+    html: `
+      <div style="font-family:system-ui,-apple-system,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #dcfce7;border-radius:12px;background:#ffffff;color:#142017;">
+        <h2 style="margin:0 0 8px;color:#15803d;">KrishiSetu Karnataka</h2>
+        <p style="margin:0 0 16px;font-size:14px;color:#475569;">Use this 6-digit verification code to complete your ${actionLabel}:</p>
+        <div style="padding:14px 20px;background:#f0fdf4;border:1px solid #86efac;border-radius:10px;text-align:center;font-size:30px;font-weight:800;letter-spacing:6px;color:#14532d;">
+          ${code}
+        </div>
+        <p style="margin:16px 0 0;font-size:12px;color:#64748b;">This OTP expires in 5 minutes. If you did not request this, you can safely ignore this email.</p>
+      </div>
+    `
+  });
+
+  return { attempted: true, ok: true, mode: 'email' };
+}
+
 async function dispatchExternalOtp({ normalized, channel, code, purpose }) {
-  const resendKey = (process.env.RESEND_API_KEY || '').trim();
-  const resendFrom = (process.env.RESEND_FROM_EMAIL || 'KrishiSetu <onboarding@resend.dev>').trim();
-  if (channel === 'email' && resendKey) {
-    try {
+  const isTestHarness = process.env.DB_PATH === ':memory:' || process.env.NODE_ENV === 'test';
+
+  if (channel === 'email') {
+    const gmailPass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+    if (gmailPass) {
+      try {
+        const res = await sendEmailViaGmail({ to: normalized, code, purpose });
+        if (res.ok) return { mode: 'email' };
+      } catch (err) {
+        const sendErr = new Error(
+          `Gmail SMTP failed: ${err?.message || 'Check GMAIL_USER and GMAIL_APP_PASSWORD.'}`
+        );
+        sendErr.statusCode = 502;
+        throw sendErr;
+      }
+    }
+
+    const resendKey = (process.env.RESEND_API_KEY || '').trim();
+    const resendFrom = (process.env.RESEND_FROM_EMAIL || 'KrishiSetu <onboarding@resend.dev>').trim();
+    if (resendKey) {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -105,36 +159,81 @@ async function dispatchExternalOtp({ normalized, channel, code, purpose }) {
         }),
         signal: AbortSignal.timeout(5000)
       });
-      if (res.ok) return 'email';
-    } catch {
-      // Fall back cleanly if external mail fails
+      if (res.ok) return { mode: 'email' };
+      const errBody = await res.json().catch(() => ({}));
+      const mailErr = new Error(errBody?.message || 'Unable to deliver email OTP via Resend.');
+      mailErr.statusCode = 502;
+      throw mailErr;
     }
+
+    if (isTestHarness) {
+      return { mode: 'demo', devOtp: code };
+    }
+
+    const uncfgErr = new Error(
+      'Email OTP delivery is not configured yet. Add GMAIL_USER and GMAIL_APP_PASSWORD (or RESEND_API_KEY) in Vercel Environment Variables.'
+    );
+    uncfgErr.statusCode = 503;
+    throw uncfgErr;
   }
 
-  const fast2SmsKey = (process.env.FAST2SMS_API_KEY || '').trim();
-  if (channel === 'phone' && fast2SmsKey) {
-    try {
+  if (channel === 'phone') {
+    const fast2SmsKey = (process.env.FAST2SMS_API_KEY || '').trim();
+    if (fast2SmsKey) {
       const tenDigit = normalized.replace(/^\+91/, '');
+      const route = (process.env.FAST2SMS_ROUTE || 'otp').trim();
+      const payload =
+        route === 'q'
+          ? {
+              route: 'q',
+              message: `Your KrishiSetu verification OTP is ${code}. Valid for 5 minutes.`,
+              numbers: tenDigit
+            }
+          : {
+              route: 'otp',
+              variables_values: code,
+              numbers: tenDigit
+            };
+
       const res = await fetch('https://www.fast2sms.com/dev/bulkV2', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           authorization: fast2SmsKey
         },
-        body: JSON.stringify({
-          route: 'otp',
-          variables_values: code,
-          numbers: tenDigit
-        }),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(5000)
       });
-      if (res.ok) return 'sms';
-    } catch {
-      // Fall back cleanly if external SMS fails
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.return !== false) {
+        return { mode: 'sms' };
+      }
+
+      const smsErr = new Error(
+        data?.message || 'Fast2SMS failed to send SMS OTP. Check FAST2SMS_API_KEY and account balance.'
+      );
+      smsErr.statusCode = 502;
+      throw smsErr;
     }
+
+    if (isTestHarness) {
+      return { mode: 'demo', devOtp: code };
+    }
+
+    const uncfgErr = new Error(
+      'SMS OTP delivery is not configured yet. Add FAST2SMS_API_KEY in Vercel Environment Variables (or sign in with Email OTP).'
+    );
+    uncfgErr.statusCode = 503;
+    throw uncfgErr;
   }
 
-  return 'demo';
+  if (isTestHarness) {
+    return { mode: 'demo', devOtp: code };
+  }
+
+  const err = new Error('Enter a valid email address or 10-digit Indian mobile number.');
+  err.statusCode = 400;
+  throw err;
 }
 
 /**
@@ -182,7 +281,14 @@ export async function createAndSendOtp({ rawIdentifier, purpose = 'login' }) {
     [id, normalized, purpose, codeHash, expiresAt, now]
   );
 
-  const deliveryMode = await dispatchExternalOtp({ normalized, channel, code, purpose });
+  let delivery;
+  try {
+    delivery = await dispatchExternalOtp({ normalized, channel, code, purpose });
+  } catch (err) {
+    // Invalidate OTP record if real delivery failed so user isn't stuck on cooldown
+    await dbRun('UPDATE otp_codes SET consumed = 1 WHERE id = ?', [id]);
+    throw err;
+  }
 
   return {
     sent: true,
@@ -190,8 +296,8 @@ export async function createAndSendOtp({ rawIdentifier, purpose = 'login' }) {
     normalizedIdentifier: normalized,
     maskedTarget: maskIdentifier(normalized, channel),
     expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
-    mode: deliveryMode,
-    ...(deliveryMode === 'demo' ? { devOtp: code } : {})
+    mode: delivery.mode,
+    ...(delivery.devOtp ? { devOtp: delivery.devOtp } : {})
   };
 }
 

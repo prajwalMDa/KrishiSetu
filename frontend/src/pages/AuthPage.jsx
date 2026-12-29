@@ -338,24 +338,6 @@ export const AuthPage = () => {
                 {authNotice}
               </div>
             )}
-            {otpSent && otpMeta?.devOtp && (
-              <div className="modal-surface-muted p-3 rounded-3 mb-3 border border-success border-opacity-50 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div className="small">
-                  <div className="fw-bold text-success">{t.testOtpReadyLabel || 'Test Mode OTP Delivered'}</div>
-                  <div className="text-muted">
-                    {t.testOtpUseCode || 'Your 6-digit code:'}{' '}
-                    <strong className="fs-6 text-dark ms-1">{otpMeta.devOtp}</strong>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-glass-primary"
-                  onClick={() => setOtpCode(otpMeta.devOtp)}
-                >
-                  {t.autoFillOtpBtn || 'Auto-fill OTP'}
-                </button>
-              </div>
-            )}
 
             {/* FORM 1: OTP LOGIN */}
             {mode === 'login' && loginMethod === 'otp' && (
