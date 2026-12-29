@@ -58,6 +58,13 @@ export const api = {
       body: JSON.stringify({ rating, comment }),
     }),
 
+  // Payments (Razorpay)
+  getRazorpayConfig: () => request('/api/payments/razorpay/config'),
+  createRazorpayOrder: (payload) =>
+    request('/api/payments/razorpay/order', { method: 'POST', body: JSON.stringify(payload) }),
+  verifyRazorpayPayment: (payload) =>
+    request('/api/payments/razorpay/verify', { method: 'POST', body: JSON.stringify(payload) }),
+
   // Market Telemetry
   getBenchmarks: (region = '') => {
     const qs = region ? new URLSearchParams({ region }).toString() : '';

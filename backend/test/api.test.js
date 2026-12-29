@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import http from 'node:http';
 import express from 'express';
 import { WebSocketServer } from 'ws';
@@ -11,6 +12,7 @@ const { initializeDatabase } = await import('../src/db.js');
 const { default: authRoutes } = await import('../src/routes/auth.js');
 const { default: productRoutes } = await import('../src/routes/products.js');
 const { default: orderRoutes } = await import('../src/routes/orders.js');
+const { default: paymentRoutes } = await import('../src/routes/payments.js');
 const { default: marketRoutes } = await import('../src/routes/market.js');
 const { default: chatRoutes } = await import('../src/routes/chat.js');
 
@@ -26,6 +28,7 @@ test.before(async () => {
   app.use('/api/auth', authRoutes);
   app.use('/api/products', productRoutes);
   app.use('/api/orders', orderRoutes);
+  app.use('/api/payments', paymentRoutes);
   app.use('/api/market', marketRoutes);
   app.use('/api/chat', chatRoutes);
 
@@ -358,4 +361,126 @@ test('GET /api/chat/status and POST /api/chat stream Kolar mandi response seamle
   const sseText = await chatRes.text();
   assert.match(sseText, /Kolar APMC Mandi/);
   assert.match(sseText, /Tomato/);
+});
+
+test('Razorpay config, HMAC signature verification, and verified order creation work securely', async () => {
+  const prevKeyId = process.env.RAZORPAY_KEY_ID;
+  const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+
+  try {
+    delete process.env.RAZORPAY_KEY_ID;
+    delete process.env.RAZORPAY_KEY_SECRET;
+
+    const uncfgRes = await fetch(`${baseUrl}/api/payments/razorpay/config`);
+    assert.equal(uncfgRes.status, 200);
+    const uncfg = await uncfgRes.json();
+    assert.equal(uncfg.configured, false);
+    assert.equal(uncfg.keyId, null);
+
+    // Configure Test Mode credentials in environment
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_krishisetu_123';
+    process.env.RAZORPAY_KEY_SECRET = 'test_secret_krishisetu_456';
+
+    const cfgRes = await fetch(`${baseUrl}/api/payments/razorpay/config`);
+    assert.equal(cfgRes.status, 200);
+    const cfg = await cfgRes.json();
+    assert.equal(cfg.configured, true);
+    assert.equal(cfg.keyId, 'rzp_test_krishisetu_123');
+    assert.equal(cfg.mode, 'test');
+    assert.equal('keySecret' in cfg, false);
+
+    // Reject tampered signature when placing Razorpay order
+    const badOrderRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: [{ productId: 'prod-1', quantity: 1 }],
+        customerName: 'Test Buyer',
+        customerPhone: '+91 98860 00001',
+        customerAddress: 'Bengaluru, Karnataka',
+        fulfillment: 'pickup',
+        paymentMethod: 'razorpay',
+        razorpayOrderId: 'order_test_999',
+        razorpayPaymentId: 'pay_test_999',
+        razorpaySignature: 'invalid_hmac_signature'
+      })
+    });
+    assert.equal(badOrderRes.status, 400);
+
+    // Create valid HMAC-SHA256 signature and place verified Razorpay order
+    const rzpOrderId = 'order_test_valid_001';
+    const rzpPaymentId = 'pay_test_valid_001';
+    const validSig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+      .update(`${rzpOrderId}|${rzpPaymentId}`)
+      .digest('hex');
+
+    const okOrderRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: [{ productId: 'prod-1', quantity: 2 }],
+        customerName: 'Test Buyer',
+        customerPhone: '+91 98860 00001',
+        customerAddress: 'Bengaluru, Karnataka',
+        fulfillment: 'pickup',
+        paymentMethod: 'razorpay',
+        razorpayOrderId: rzpOrderId,
+        razorpayPaymentId: rzpPaymentId,
+        razorpaySignature: validSig
+      })
+    });
+    assert.equal(okOrderRes.status, 201);
+    const okOrderBody = await okOrderRes.json();
+    const createdOrder = okOrderBody.orders.find((o) => o.orderId === okOrderBody.orderId);
+    assert.equal(createdOrder.paymentMethod, 'razorpay');
+    assert.equal(createdOrder.paymentStatus, 'paid');
+    assert.equal(createdOrder.razorpayOrderId, rzpOrderId);
+    assert.equal(createdOrder.razorpayPaymentId, rzpPaymentId);
+
+    // Also test settling an existing COD order afterwards via POST /api/payments/razorpay/verify
+    const codOrderRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: [{ productId: 'prod-1', quantity: 1 }],
+        customerName: 'COD Buyer',
+        customerPhone: '+91 98860 00002',
+        customerAddress: 'Mysuru, Karnataka',
+        fulfillment: 'pickup',
+        paymentMethod: 'cod'
+      })
+    });
+    assert.equal(codOrderRes.status, 201);
+    const codBody = await codOrderRes.json();
+
+    const rzpLaterOrderId = 'order_later_002';
+    const rzpLaterPaymentId = 'pay_later_002';
+    const validLaterSig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+      .update(`${rzpLaterOrderId}|${rzpLaterPaymentId}`)
+      .digest('hex');
+
+    const verifyRes = await fetch(`${baseUrl}/api/payments/razorpay/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderId: codBody.orderId,
+        razorpayOrderId: rzpLaterOrderId,
+        razorpayPaymentId: rzpLaterPaymentId,
+        razorpaySignature: validLaterSig
+      })
+    });
+    assert.equal(verifyRes.status, 200);
+    const verifyBody = await verifyRes.json();
+    assert.equal(verifyBody.verified, true);
+    assert.equal(verifyBody.order.paymentMethod, 'razorpay');
+    assert.equal(verifyBody.order.paymentStatus, 'paid');
+    assert.equal(verifyBody.order.razorpayPaymentId, rzpLaterPaymentId);
+  } finally {
+    if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = prevKeyId;
+    if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
+  }
 });

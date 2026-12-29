@@ -20,6 +20,8 @@ export const OrdersPage = () => {
     updateOrderStatus,
     cancelOrder,
     submitOrderReview,
+    razorpayConfig,
+    markOrderPaidWithRazorpay,
     t,
     language
   } = useApp();
@@ -248,6 +250,8 @@ export const OrdersPage = () => {
         <OrderTrackingModal
           order={farmerOrders.find((o) => o.orderId === trackingTarget.order.orderId) || trackingTarget.order}
           canReview={trackingTarget.canReview}
+          razorpayConfigured={Boolean(razorpayConfig?.configured)}
+          onPayWithRazorpay={markOrderPaidWithRazorpay}
           onClose={() => setTrackingTarget(null)}
           onSubmitReview={submitOrderReview}
           t={t}

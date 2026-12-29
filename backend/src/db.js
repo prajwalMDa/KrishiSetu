@@ -226,6 +226,10 @@ async function initPostgresSchema(pool) {
       cancellation_reason TEXT DEFAULT NULL,
       cancelled_by TEXT DEFAULT NULL,
       cancelled_at TEXT DEFAULT NULL,
+      payment_method TEXT NOT NULL DEFAULT 'cod',
+      payment_status TEXT NOT NULL DEFAULT 'pending',
+      razorpay_order_id TEXT DEFAULT NULL,
+      razorpay_payment_id TEXT DEFAULT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
@@ -257,6 +261,10 @@ async function initPostgresSchema(pool) {
     CREATE INDEX IF NOT EXISTS idx_orders_buyer_id ON orders (buyer_id);
     CREATE INDEX IF NOT EXISTS idx_orders_buyer_email ON orders (buyer_email);
     CREATE INDEX IF NOT EXISTS idx_reviews_product_id ON reviews (product_id);
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'cod';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'pending';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_order_id TEXT DEFAULT NULL;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_payment_id TEXT DEFAULT NULL;
   `);
 }
 
@@ -324,6 +332,10 @@ function initSqliteSchema(db) {
       cancellation_reason TEXT DEFAULT NULL,
       cancelled_by TEXT DEFAULT NULL,
       cancelled_at TEXT DEFAULT NULL,
+      payment_method TEXT NOT NULL DEFAULT 'cod',
+      payment_status TEXT NOT NULL DEFAULT 'pending',
+      razorpay_order_id TEXT DEFAULT NULL,
+      razorpay_payment_id TEXT DEFAULT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -360,11 +372,19 @@ function initSqliteSchema(db) {
     'delivered_at',
     'cancellation_reason',
     'cancelled_by',
-    'cancelled_at'
+    'cancelled_at',
+    'razorpay_order_id',
+    'razorpay_payment_id'
   ]) {
     if (!orderCols.includes(col)) {
       db.exec(`ALTER TABLE orders ADD COLUMN ${col} TEXT DEFAULT NULL;`);
     }
+  }
+  if (!orderCols.includes('payment_method')) {
+    db.exec("ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cod';");
+  }
+  if (!orderCols.includes('payment_status')) {
+    db.exec("ALTER TABLE orders ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'pending';");
   }
 
   const ordersTableSql = db
@@ -395,6 +415,10 @@ function initSqliteSchema(db) {
         cancellation_reason TEXT DEFAULT NULL,
         cancelled_by TEXT DEFAULT NULL,
         cancelled_at TEXT DEFAULT NULL,
+        payment_method TEXT NOT NULL DEFAULT 'cod',
+        payment_status TEXT NOT NULL DEFAULT 'pending',
+        razorpay_order_id TEXT DEFAULT NULL,
+        razorpay_payment_id TEXT DEFAULT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       INSERT INTO orders_v3 (
@@ -681,6 +705,10 @@ export function mapOrderRow(row) {
     cancellationReason: row.cancellation_reason || null,
     cancelledBy: row.cancelled_by || null,
     cancelledAt: row.cancelled_at || null,
+    paymentMethod: row.payment_method || 'cod',
+    paymentStatus: row.payment_status || 'pending',
+    razorpayOrderId: row.razorpay_order_id || null,
+    razorpayPaymentId: row.razorpay_payment_id || null,
     review: row.review_rating
       ? {
           rating: Number(row.review_rating),

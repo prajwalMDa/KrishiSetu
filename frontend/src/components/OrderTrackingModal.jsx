@@ -9,11 +9,14 @@ import {
   Printer,
   Star,
   MapPin,
-  Receipt
+  Receipt,
+  CreditCard
 } from 'lucide-react';
 import { localizeCrop, localizeUnit } from '../data/translations';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { UpiQrCard } from './UpiQrCard';
+import { api } from '../api/client';
+import { openRazorpayCheckout } from '../utils/razorpay';
 
 function escapeHtml(text) {
   return String(text ?? '')
@@ -30,6 +33,8 @@ function escapeHtml(text) {
 export const OrderTrackingModal = ({
   order,
   canReview = false,
+  razorpayConfigured = false,
+  onPayWithRazorpay,
   onClose,
   onSubmitReview,
   t,
@@ -41,12 +46,15 @@ export const OrderTrackingModal = ({
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewError, setReviewError] = useState('');
   const [reviewSaved, setReviewSaved] = useState(false);
+  const [payingOnline, setPayingOnline] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
 
-  useModalBehavior(Boolean(order), onClose, submittingReview);
+  useModalBehavior(Boolean(order), onClose, submittingReview || payingOnline);
 
   if (!order) return null;
 
   const isCancelled = order.status === 'cancelled';
+  const isPaidOnline = order.paymentStatus === 'paid';
   const stageIndex =
     order.status === 'pending'
       ? 0
@@ -120,16 +128,47 @@ export const OrderTrackingModal = ({
       </tr>
     </tbody>
   </table>
-  <div class="total">Total Payable / Settled: ₹${escapeHtml(order.totalPrice)}</div>
-  <div style="margin-top:16px; display:flex; align-items:center; gap:14px;">
-    <img src="${escapeHtml(window.location.origin)}/upi-qr.png" alt="UPI QR" style="width:110px; height:110px; border:1px solid #dce5de; border-radius:8px; padding:4px;" />
-    <div class="meta">Direct Settlement via Google Pay / UPI QR or Cash on Handover</div>
-  </div>
+  <div class="total">Total ${isPaidOnline ? 'Paid' : 'Payable / Settled'}: ₹${escapeHtml(order.totalPrice)}</div>
+  ${
+    isPaidOnline
+      ? `<div style="margin-top:16px; padding:12px; border:1px solid #86efac; background:#f0fdf4; border-radius:8px; font-size:13px; color:#14532d;">
+           <strong>Paid Online via Razorpay</strong><br/>
+           Payment ID: ${escapeHtml(order.razorpayPaymentId || 'Verified')}${order.razorpayOrderId ? ` • Razorpay Order: ${escapeHtml(order.razorpayOrderId)}` : ''}
+         </div>`
+      : `<div style="margin-top:16px; display:flex; align-items:center; gap:14px;">
+           <img src="${escapeHtml(window.location.origin)}/upi-qr.png" alt="UPI QR" style="width:110px; height:110px; border:1px solid #dce5de; border-radius:8px; padding:4px;" />
+           <div class="meta">Direct Settlement via Google Pay / UPI QR or Cash on Handover</div>
+         </div>`
+  }
   <div class="footer">KrishiSetu Karnataka Direct Farm Settlement • Helpdesk: krishisetu.helpdesk@gmail.com</div>
   <script>window.onload = function () { window.print(); };</script>
 </body>
 </html>`);
     win.document.close();
+  };
+
+  const handleRazorpaySettlement = async () => {
+    if (!onPayWithRazorpay || payingOnline) return;
+    setPaymentError('');
+    setPayingOnline(true);
+    try {
+      const rzpOrder = await api.createRazorpayOrder({ orderId: order.orderId });
+      const proof = await openRazorpayCheckout({
+        keyId: rzpOrder.keyId,
+        razorpayOrderId: rzpOrder.razorpayOrderId,
+        amountPaise: rzpOrder.amountPaise,
+        currency: rzpOrder.currency,
+        customerName: order.customerName,
+        customerEmail: order.buyerEmail,
+        customerPhone: order.customerPhone,
+        description: `Settlement for ${order.orderId}`
+      });
+      await onPayWithRazorpay({ orderId: order.orderId, ...proof });
+    } catch (err) {
+      setPaymentError(err?.message || 'Unable to complete Razorpay payment');
+    } finally {
+      setPayingOnline(false);
+    }
   };
 
   const handleReviewSubmit = async (e) => {
@@ -269,15 +308,53 @@ export const OrderTrackingModal = ({
             </div>
           </div>
 
-          {/* Interactive UPI QR (shown for active or completed orders) */}
+          {/* Payment status / Razorpay Checkout / UPI fallback */}
           {!isCancelled && (
             <div className="mb-3">
-              <UpiQrCard
-                orderId={order.orderId}
-                amount={order.totalPrice}
-                compact
-                t={t}
-              />
+              {isPaidOnline ? (
+                <div className="modal-surface-muted p-3 rounded-3 border border-success border-opacity-50 small">
+                  <div className="d-flex justify-content-between align-items-center mb-1">
+                    <span className="fw-bold text-success d-flex align-items-center gap-2">
+                      <CreditCard size={16} />
+                      <span>{t.razorpayPaidBadge}</span>
+                    </span>
+                    <strong className="text-success fs-6">₹{Number(order.totalPrice || 0).toFixed(2)}</strong>
+                  </div>
+                  {order.razorpayPaymentId && (
+                    <div className="d-flex justify-content-between mt-1">
+                      <span className="text-muted">{t.razorpayRefLabel}</span>
+                      <span className="fw-semibold">{order.razorpayPaymentId}</span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {razorpayConfigured && canReview && (
+                    <div className="mb-2">
+                      <button
+                        type="button"
+                        className="btn btn-glass-primary w-100 d-flex align-items-center justify-content-center gap-2 fw-semibold"
+                        onClick={handleRazorpaySettlement}
+                        disabled={payingOnline}
+                      >
+                        <CreditCard size={16} />
+                        <span>
+                          {payingOnline
+                            ? t.razorpayProcessingBtn
+                            : `${t.payNowRazorpayBtn} (₹${Number(order.totalPrice || 0).toFixed(2)})`}
+                        </span>
+                      </button>
+                      {paymentError && <div className="text-danger small mt-1">{paymentError}</div>}
+                    </div>
+                  )}
+                  <UpiQrCard
+                    orderId={order.orderId}
+                    amount={order.totalPrice}
+                    compact
+                    t={t}
+                  />
+                </>
+              )}
             </div>
           )}
 

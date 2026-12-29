@@ -1,14 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, CheckCircle2, ShoppingBag } from 'lucide-react';
+import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, CheckCircle2, ShoppingBag, CreditCard, Wallet } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { UpiQrCard } from '../components/UpiQrCard';
+import { api } from '../api/client';
+import { openRazorpayCheckout } from '../utils/razorpay';
 
 export const CartCheckoutPage = () => {
-  const { cart, updateCartQuantity, removeFromCart, placeOrder, userName, userLocality, t } = useApp();
+  const { cart, updateCartQuantity, removeFromCart, placeOrder, razorpayConfig, userName, userEmail, userLocality, t } = useApp();
 
   const [step, setStep] = useState('cart');
   const [fulfillmentMethod, setFulfillmentMethod] = useState('delivery');
+  const [paymentMethod, setPaymentMethod] = useState(() => (razorpayConfig?.configured ? 'razorpay' : 'cod'));
+  const [paymentTouched, setPaymentTouched] = useState(false);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
   const [formData, setFormData] = useState({
     fullName: userName || 'Ananya Nair',
     phone: '+91 98860 12345',
@@ -18,7 +23,14 @@ export const CartCheckoutPage = () => {
   });
   const [confirmedOrderId, setConfirmedOrderId] = useState('');
   const [confirmedTotal, setConfirmedTotal] = useState(0);
+  const [confirmedPayment, setConfirmedPayment] = useState({ method: 'cod', status: 'pending', paymentId: null, razorpayOrderId: null });
   const [orderError, setOrderError] = useState('');
+
+  useEffect(() => {
+    if (!paymentTouched && razorpayConfig?.configured) {
+      setPaymentMethod('razorpay');
+    }
+  }, [razorpayConfig?.configured, paymentTouched]);
 
   useEffect(() => {
     setFormData((prev) => ({
@@ -35,27 +47,75 @@ export const CartCheckoutPage = () => {
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
-    if (cart.length === 0) return;
+    if (cart.length === 0 || submittingOrder) return;
     setOrderError('');
 
+    if (paymentMethod === 'razorpay' && !razorpayConfig?.configured) {
+      setOrderError(t.razorpayUnconfiguredHint);
+      return;
+    }
+
+    setSubmittingOrder(true);
     try {
+      let paymentProof = {
+        paymentMethod: 'cod',
+        razorpayOrderId: null,
+        razorpayPaymentId: null,
+        razorpaySignature: null
+      };
+
+      if (paymentMethod === 'razorpay') {
+        const rzpOrder = await api.createRazorpayOrder({
+          items: cart.map((i) => ({ productId: i.product.id, quantity: i.quantity, product: i.product })),
+          fulfillment: fulfillmentMethod
+        });
+
+        const proof = await openRazorpayCheckout({
+          keyId: rzpOrder.keyId,
+          razorpayOrderId: rzpOrder.razorpayOrderId,
+          amountPaise: rzpOrder.amountPaise,
+          currency: rzpOrder.currency,
+          customerName: formData.fullName,
+          customerEmail: userEmail,
+          customerPhone: formData.phone,
+          description: `KrishiSetu Order (${cart.length} item${cart.length > 1 ? 's' : ''})`
+        });
+
+        paymentProof = {
+          paymentMethod: 'razorpay',
+          razorpayOrderId: proof.razorpayOrderId,
+          razorpayPaymentId: proof.razorpayPaymentId,
+          razorpaySignature: proof.razorpaySignature
+        };
+      }
+
       const newOrderId = await placeOrder({
         items: cart,
         customerName: formData.fullName,
         customerPhone: formData.phone,
         customerAddress: `${formData.address}, ${formData.locality}`,
         fulfillment: fulfillmentMethod,
+        ...paymentProof
       });
 
       setConfirmedOrderId(newOrderId);
       setConfirmedTotal(grandTotal);
+      setConfirmedPayment({
+        method: paymentProof.paymentMethod,
+        status: paymentProof.paymentMethod === 'razorpay' ? 'paid' : 'pending',
+        paymentId: paymentProof.razorpayPaymentId,
+        razorpayOrderId: paymentProof.razorpayOrderId
+      });
       setStep('confirmed');
     } catch (err) {
       setOrderError(err.message || 'Unable to place order. Please review your cart and try again.');
+    } finally {
+      setSubmittingOrder(false);
     }
   };
 
   if (step === 'confirmed') {
+    const paidOnline = confirmedPayment.status === 'paid';
     return (
       <div className="container py-5">
         <div className="glass-panel p-4 p-md-5 text-center mx-auto shadow-lg" style={{ maxWidth: '620px' }}>
@@ -78,12 +138,38 @@ export const CartCheckoutPage = () => {
             </div>
             <div className="d-flex justify-content-between">
               <span className="text-muted">{t.paymentLabel}</span>
-              <span className="fw-semibold text-success">{t.paymentMethodDesc}</span>
+              <span className="fw-semibold text-success">
+                {paidOnline ? t.razorpayMethodDesc : t.paymentMethodDesc}
+              </span>
             </div>
           </div>
 
           <div className="mb-4">
-            <UpiQrCard orderId={confirmedOrderId} amount={confirmedTotal} t={t} />
+            {paidOnline ? (
+              <div className="modal-surface-muted p-3 rounded-3 text-start border border-success border-opacity-50">
+                <div className="d-flex align-items-center justify-content-between mb-2">
+                  <span className="fw-bold text-success d-flex align-items-center gap-2">
+                    <CreditCard size={17} />
+                    <span>{t.razorpayPaidBadge}</span>
+                  </span>
+                  <strong className="text-success fs-5">₹{Number(confirmedTotal || 0).toFixed(2)}</strong>
+                </div>
+                {confirmedPayment.paymentId && (
+                  <div className="d-flex justify-content-between small mb-1">
+                    <span className="text-muted">{t.razorpayRefLabel}</span>
+                    <span className="fw-semibold">{confirmedPayment.paymentId}</span>
+                  </div>
+                )}
+                {confirmedPayment.razorpayOrderId && (
+                  <div className="d-flex justify-content-between small">
+                    <span className="text-muted">{t.razorpayOrderRefLabel}</span>
+                    <span className="fw-semibold">{confirmedPayment.razorpayOrderId}</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <UpiQrCard orderId={confirmedOrderId} amount={confirmedTotal} t={t} />
+            )}
           </div>
 
           <div className="d-flex flex-wrap gap-2 justify-content-center">
@@ -330,13 +416,80 @@ export const CartCheckoutPage = () => {
                     </div>
 
                     <div className="col-12 mt-4">
-                      <div className="p-3 bg-white bg-opacity-70 rounded border d-flex align-items-center justify-content-between gap-2">
-                        <div>
-                          <div className="fw-semibold">{t.directSettlementTitle}</div>
-                          <small className="text-muted">{t.directSettlementDesc}</small>
+                      <label className="form-label small fw-semibold text-muted">{t.paymentMethodLabel}</label>
+                      <div className="d-flex flex-column flex-sm-row gap-3">
+                        <div
+                          className={`flex-fill glass-card p-3 ${paymentMethod === 'razorpay' ? 'border-success' : ''}`}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => {
+                            setPaymentTouched(true);
+                            setPaymentMethod('razorpay');
+                          }}
+                        >
+                          <div className="form-check">
+                            <input
+                              type="radio"
+                              className="form-check-input"
+                              name="paymentMethod"
+                              checked={paymentMethod === 'razorpay'}
+                              onChange={() => {
+                                setPaymentTouched(true);
+                                setPaymentMethod('razorpay');
+                              }}
+                            />
+                            <label className="form-check-label fw-bold d-flex align-items-center justify-content-between gap-2">
+                              <span className="d-inline-flex align-items-center gap-1">
+                                <CreditCard size={15} className="text-success" />
+                                <span>{t.razorpayOptionTitle}</span>
+                              </span>
+                              <span
+                                className={`badge ${
+                                  razorpayConfig?.configured
+                                    ? 'bg-success bg-opacity-10 text-success border border-success border-opacity-25'
+                                    : 'bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25'
+                                }`}
+                                style={{ fontSize: '0.7rem' }}
+                              >
+                                {razorpayConfig?.configured ? t.razorpayReadyBadge : t.razorpayKeysNeededBadge}
+                              </span>
+                            </label>
+                            <div className="small text-muted mt-1">{t.razorpayOptionDesc}</div>
+                          </div>
                         </div>
-                        <span className="small fw-semibold text-success">{t.zeroCommissionBadge}</span>
+
+                        <div
+                          className={`flex-fill glass-card p-3 ${paymentMethod === 'cod' ? 'border-success' : ''}`}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => {
+                            setPaymentTouched(true);
+                            setPaymentMethod('cod');
+                          }}
+                        >
+                          <div className="form-check">
+                            <input
+                              type="radio"
+                              className="form-check-input"
+                              name="paymentMethod"
+                              checked={paymentMethod === 'cod'}
+                              onChange={() => {
+                                setPaymentTouched(true);
+                                setPaymentMethod('cod');
+                              }}
+                            />
+                            <label className="form-check-label fw-bold d-flex align-items-center gap-1">
+                              <Wallet size={15} className="text-success" />
+                              <span>{t.codOptionTitle}</span>
+                            </label>
+                            <div className="small text-muted mt-1">{t.codOptionDesc}</div>
+                          </div>
+                        </div>
                       </div>
+
+                      {paymentMethod === 'razorpay' && !razorpayConfig?.configured && (
+                        <div className="alert alert-warning py-2 small mt-2 mb-0">
+                          {t.razorpayUnconfiguredHint}
+                        </div>
+                      )}
                     </div>
 
                     {orderError && (
@@ -351,12 +504,21 @@ export const CartCheckoutPage = () => {
                       <button
                         type="button"
                         className="btn btn-glass-outline"
+                        disabled={submittingOrder}
                         onClick={() => setStep('cart')}
                       >
                         {t.backToCart}
                       </button>
-                      <button type="submit" className="btn btn-glass-primary px-4 fw-semibold">
-                        {t.placeOrderBtn} (₹{grandTotal})
+                      <button
+                        type="submit"
+                        disabled={submittingOrder || (paymentMethod === 'razorpay' && !razorpayConfig?.configured)}
+                        className="btn btn-glass-primary px-4 fw-semibold"
+                      >
+                        {submittingOrder
+                          ? t.razorpayProcessingBtn
+                          : paymentMethod === 'razorpay'
+                            ? `${t.razorpayPayBtn} (₹${grandTotal})`
+                            : `${t.placeOrderBtn} (₹${grandTotal})`}
                       </button>
                     </div>
                   </div>

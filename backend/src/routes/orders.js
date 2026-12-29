@@ -10,6 +10,7 @@ import {
 } from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { broadcastMarketEvent } from '../services/wsHub.js';
+import { verifyRazorpaySignature } from '../services/razorpay.js';
 
 const router = express.Router();
 
@@ -26,10 +27,37 @@ router.get('/', asyncRoute(async (_req, res) => {
 }));
 
 router.post('/', optionalAuth, asyncRoute(async (req, res) => {
-  const { items, customerName, customerPhone, customerAddress, fulfillment = 'delivery', buyerId = null, buyerEmail = null } = req.body || {};
+  const {
+    items,
+    customerName,
+    customerPhone,
+    customerAddress,
+    fulfillment = 'delivery',
+    buyerId = null,
+    buyerEmail = null,
+    paymentMethod = 'cod',
+    razorpayOrderId = null,
+    razorpayPaymentId = null,
+    razorpaySignature = null
+  } = req.body || {};
 
   if (!Array.isArray(items) || items.length === 0 || !customerName || !customerPhone || !customerAddress) {
     return res.status(400).json({ error: 'Missing required order details or cart items' });
+  }
+
+  const normalizedPaymentMethod = paymentMethod === 'razorpay' ? 'razorpay' : 'cod';
+  let normalizedPaymentStatus = 'pending';
+
+  if (normalizedPaymentMethod === 'razorpay') {
+    const validSignature = verifyRazorpaySignature({
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature
+    });
+    if (!validSignature) {
+      return res.status(400).json({ error: 'Razorpay payment signature verification failed' });
+    }
+    normalizedPaymentStatus = 'paid';
   }
 
   const resolvedBuyerId = buyerId || req.user?.id || null;
@@ -72,8 +100,9 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
           `INSERT INTO orders (
             order_id, customer_name, customer_phone, customer_address,
             product_id, seller_id, buyer_id, buyer_email,
-            crop_name, quantity, unit, total_price, status, order_date, fulfillment
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+            crop_name, quantity, unit, total_price, status, order_date, fulfillment,
+            payment_method, payment_status, razorpay_order_id, razorpay_payment_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`,
           [
             orderId,
             String(customerName).trim(),
@@ -88,7 +117,11 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
             unit,
             totalPrice,
             `Today, ${nowTime}`,
-            normalizedFulfillment
+            normalizedFulfillment,
+            normalizedPaymentMethod,
+            normalizedPaymentStatus,
+            razorpayOrderId || null,
+            razorpayPaymentId || null
           ]
         );
 

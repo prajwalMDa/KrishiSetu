@@ -1,0 +1,94 @@
+import crypto from 'node:crypto';
+
+/**
+ * Returns Razorpay API credentials and safe public config from environment variables.
+ */
+export function getRazorpayConfig() {
+  const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+  const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+  const configured = Boolean(keyId && keySecret);
+  const mode = !configured ? 'unconfigured' : keyId.startsWith('rzp_live_') ? 'live' : 'test';
+
+  return {
+    configured,
+    keyId: configured ? keyId : null,
+    keySecret: configured ? keySecret : null,
+    mode,
+    currency: 'INR'
+  };
+}
+
+/**
+ * Creates a Razorpay Order using the official REST Orders API (amount in paise).
+ */
+export async function createRazorpayOrder({ amountPaise, receipt, notes = {} }) {
+  const { configured, keyId, keySecret } = getRazorpayConfig();
+  if (!configured) {
+    const err = new Error('Razorpay API keys are not configured on the server.');
+    err.code = 'RAZORPAY_UNCONFIGURED';
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const normalizedAmount = Math.round(Number(amountPaise));
+  if (!Number.isFinite(normalizedAmount) || normalizedAmount < 100) {
+    const err = new Error('Order amount must be at least ₹1.00 (100 paise) for Razorpay.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
+  const response = await fetch('https://api.razorpay.com/v1/orders', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: authHeader
+    },
+    body: JSON.stringify({
+      amount: normalizedAmount,
+      currency: 'INR',
+      receipt: String(receipt || `rcpt_${Date.now()}`).slice(0, 40),
+      notes
+    })
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data?.id) {
+    const message = data?.error?.description || data?.error?.reason || 'Failed to create Razorpay order.';
+    const err = new Error(message);
+    err.statusCode = response.status >= 400 && response.status < 500 ? response.status : 502;
+    throw err;
+  }
+
+  return {
+    razorpayOrderId: data.id,
+    amountPaise: Number(data.amount || normalizedAmount),
+    amountInr: Number(data.amount || normalizedAmount) / 100,
+    currency: data.currency || 'INR',
+    keyId
+  };
+}
+
+/**
+ * Verifies Razorpay Checkout HMAC-SHA256 payment signature in constant time.
+ */
+export function verifyRazorpaySignature({ razorpayOrderId, razorpayPaymentId, razorpaySignature }) {
+  const { configured, keySecret } = getRazorpayConfig();
+  if (!configured || !razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+    return false;
+  }
+
+  const expectedHex = crypto
+    .createHmac('sha256', keySecret)
+    .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+    .digest('hex');
+
+  const expectedBuf = Buffer.from(expectedHex, 'utf8');
+  const providedBuf = Buffer.from(String(razorpaySignature).trim(), 'utf8');
+
+  if (expectedBuf.length !== providedBuf.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}

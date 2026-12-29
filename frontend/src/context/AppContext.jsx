@@ -46,6 +46,7 @@ export const AppProvider = ({ children }) => {
   const [userLocality, setUserLocality] = useState(() => sessionStorage.getItem('lfmis_ka_locality') || 'Bellandur, Bengaluru, Karnataka');
   const [isLoggedIn, setIsLoggedIn] = useState(true);
   const [backendConnected, setBackendConnected] = useState(false);
+  const [razorpayConfig, setRazorpayConfig] = useState({ configured: false, keyId: null, mode: 'unconfigured' });
 
   const [cart, setCart] = useState(() => {
     const uid = sessionStorage.getItem('lfmis_ka_user_id') || 'user-consumer-1';
@@ -117,6 +118,12 @@ export const AppProvider = ({ children }) => {
       try {
         await syncMarketplaceData();
         if (!active) return;
+
+        api.getRazorpayConfig()
+          .then((cfg) => {
+            if (active && cfg) setRazorpayConfig(cfg);
+          })
+          .catch(() => {});
 
         const token = sessionStorage.getItem('lfmis_ka_token');
         if (token) {
@@ -285,7 +292,17 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const placeOrder = async ({ items, customerName, customerPhone, customerAddress, fulfillment }) => {
+  const placeOrder = async ({
+    items,
+    customerName,
+    customerPhone,
+    customerAddress,
+    fulfillment,
+    paymentMethod = 'cod',
+    razorpayOrderId = null,
+    razorpayPaymentId = null,
+    razorpaySignature = null
+  }) => {
     try {
       const payload = {
         items: items.map((i) => ({ productId: i.product.id, quantity: i.quantity, product: i.product })),
@@ -294,7 +311,11 @@ export const AppProvider = ({ children }) => {
         customerAddress,
         fulfillment,
         buyerId: userId,
-        buyerEmail: userEmail
+        buyerEmail: userEmail,
+        paymentMethod,
+        razorpayOrderId,
+        razorpayPaymentId,
+        razorpaySignature
       };
       const res = await api.createOrder(payload);
       if (Array.isArray(res.orders)) setFarmerOrders(res.orders);
@@ -326,7 +347,11 @@ export const AppProvider = ({ children }) => {
       totalPrice: item.product.pricePerUnit * item.quantity,
       status: 'pending',
       orderDate: `Today, ${nowTime}`,
-      fulfillment
+      fulfillment,
+      paymentMethod,
+      paymentStatus: paymentMethod === 'razorpay' ? 'paid' : 'pending',
+      razorpayOrderId,
+      razorpayPaymentId
     }));
 
     setFarmerOrders((prev) => [...createdOrders, ...prev]);
@@ -344,6 +369,26 @@ export const AppProvider = ({ children }) => {
 
     clearCart();
     return createdOrders[0]?.orderId || `ORD-KA-${baseNum}`;
+  };
+
+  const markOrderPaidWithRazorpay = async ({
+    orderId,
+    razorpayOrderId,
+    razorpayPaymentId,
+    razorpaySignature
+  }) => {
+    const res = await api.verifyRazorpayPayment({
+      orderId,
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature
+    });
+    if (Array.isArray(res.orders)) {
+      setFarmerOrders(res.orders);
+    } else if (res.order) {
+      setFarmerOrders((prev) => prev.map((o) => (o.orderId === orderId ? res.order : o)));
+    }
+    return res.order;
   };
 
   const updateOrderStatus = async (orderId, status) => {
@@ -506,6 +551,8 @@ export const AppProvider = ({ children }) => {
         updateProduct,
         deleteProduct,
         placeOrder,
+        markOrderPaidWithRazorpay,
+        razorpayConfig,
         updateOrderStatus,
         cancelOrder,
         submitOrderReview,

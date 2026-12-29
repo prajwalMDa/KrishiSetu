@@ -7,6 +7,7 @@ import { ensureDatabaseInitialized, isPostgres } from './db.js';
 import authRoutes from './routes/auth.js';
 import productRoutes from './routes/products.js';
 import orderRoutes from './routes/orders.js';
+import paymentRoutes from './routes/payments.js';
 import marketRoutes from './routes/market.js';
 import chatRoutes from './routes/chat.js';
 
@@ -57,6 +58,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/payments', paymentRoutes);
 app.use('/api/market', marketRoutes);
 app.use('/api/chat', chatRoutes);
 
