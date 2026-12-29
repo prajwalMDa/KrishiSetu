@@ -80,6 +80,28 @@ const CartQuantityControl = ({ item, onChangeQuantity }) => {
   );
 };
 
+const CartQuantitySection = ({ item, onChangeQuantity, maxPrefix }) => {
+  const minQty = getEffectiveMinOrderQty(item.product);
+  return (
+    <>
+      <CartQuantityControl item={item} onChangeQuantity={onChangeQuantity} />
+      <small className="text-muted d-block mt-1">
+        Min {minQty} • {maxPrefix} {item.product.stockQuantity} {item.product.unit}
+      </small>
+      {item.quantity < minQty && (
+        <button
+          type="button"
+          className="btn btn-link btn-sm text-danger p-0 mt-1 text-decoration-none fw-semibold"
+          style={{ fontSize: '0.75rem' }}
+          onClick={() => onChangeQuantity(item.product.id, minQty)}
+        >
+          Set min ({minQty} {item.product.unit})
+        </button>
+      )}
+    </>
+  );
+};
+
 export const CartCheckoutPage = () => {
   const { cart, updateCartQuantity, removeFromCart, placeOrder, razorpayConfig, userName, userEmail, userLocality, t } = useApp();
 
@@ -323,7 +345,55 @@ export const CartCheckoutPage = () => {
           <div className="col-lg-8">
             {step === 'cart' ? (
               <div className="glass-panel p-3 p-md-4">
-                <div className="table-responsive">
+                {/* Mobile Stacked Cart Cards (No Horizontal Scroll) */}
+                <div className="d-md-none d-flex flex-column gap-3">
+                  {cart.map((item) => (
+                    <div key={item.product.id} className="glass-card p-3">
+                      <div className="d-flex align-items-start gap-3">
+                        <img
+                          src={item.product.imageUrl}
+                          alt={item.product.cropName}
+                          className="rounded flex-shrink-0"
+                          style={{ width: '56px', height: '56px', objectFit: 'cover' }}
+                        />
+                        <div className="flex-grow-1 min-w-0">
+                          <h6 className="fw-bold mb-0 text-dark text-truncate">{item.product.cropName}</h6>
+                          <small className="text-muted d-block text-truncate">{t.growerPrefix} {item.product.farmerName}</small>
+                          <div className="small text-muted text-truncate">{item.product.farmerLocality}</div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-link text-danger p-1 flex-shrink-0"
+                          aria-label={`Remove ${item.product.cropName}`}
+                          onClick={() => removeFromCart(item.product.id)}
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
+
+                      <div className="d-flex justify-content-between align-items-center mt-3 pt-2 border-top gap-2 flex-wrap">
+                        <div>
+                          <div className="small text-muted">
+                            ₹{item.product.pricePerUnit} / {item.product.unit}
+                          </div>
+                          <div className="fw-bold text-success fs-5">
+                            ₹{item.product.pricePerUnit * item.quantity}
+                          </div>
+                        </div>
+                        <div className="text-end">
+                          <CartQuantitySection
+                            item={item}
+                            onChangeQuantity={updateCartQuantity}
+                            maxPrefix={t.maxPrefix}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Cart Table */}
+                <div className="table-responsive d-none d-md-block">
                   <table className="table table-glass align-middle mb-0">
                     <thead>
                       <tr>
@@ -356,25 +426,11 @@ export const CartCheckoutPage = () => {
                             ₹{item.product.pricePerUnit} <span className="text-muted small">/{item.product.unit}</span>
                           </td>
                           <td>
-                            <CartQuantityControl
+                            <CartQuantitySection
                               item={item}
                               onChangeQuantity={updateCartQuantity}
+                              maxPrefix={t.maxPrefix}
                             />
-                            <small className="text-muted d-block mt-1">
-                              Min {getEffectiveMinOrderQty(item.product)} • {t.maxPrefix} {item.product.stockQuantity} {item.product.unit}
-                            </small>
-                            {item.quantity < getEffectiveMinOrderQty(item.product) && (
-                              <button
-                                type="button"
-                                className="btn btn-link btn-sm text-danger p-0 mt-1 text-decoration-none fw-semibold"
-                                style={{ fontSize: '0.75rem' }}
-                                onClick={() =>
-                                  updateCartQuantity(item.product.id, getEffectiveMinOrderQty(item.product))
-                                }
-                              >
-                                Set min ({getEffectiveMinOrderQty(item.product)} {item.product.unit})
-                              </button>
-                            )}
                           </td>
                           <td className="fw-bold text-success">
                             ₹{item.product.pricePerUnit * item.quantity}
@@ -393,12 +449,12 @@ export const CartCheckoutPage = () => {
                   </table>
                 </div>
 
-                <div className="d-flex flex-wrap justify-content-between align-items-center pt-3 border-top mt-3 gap-2">
-                  <Link to="/buy" className="btn btn-glass-outline btn-sm">
+                <div className="d-grid gap-2 d-md-flex justify-content-md-between align-items-md-center pt-3 border-top mt-3">
+                  <Link to="/buy" className="btn btn-glass-outline btn-sm py-2 py-md-1">
                     {t.addMoreProduce}
                   </Link>
                   <button
-                    className="btn btn-glass-primary"
+                    className="btn btn-glass-primary py-2"
                     disabled={belowMinItems.length > 0}
                     onClick={() => setStep('checkout')}
                   >
