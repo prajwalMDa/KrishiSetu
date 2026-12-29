@@ -517,20 +517,70 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const register = async ({ name, email, password, role }) => {
+  const register = async ({
+    name,
+    email,
+    phone = null,
+    locality = 'Bengaluru, Karnataka',
+    password,
+    role = 'consumer',
+    otpCode = null,
+    requireOtp = false
+  }) => {
     if (!password) {
       return { ok: false, error: 'Password is required' };
     }
     try {
-      const res = await api.register({ name, email, password, role });
+      const res = await api.register({
+        name,
+        email,
+        phone,
+        locality,
+        password,
+        role,
+        otpCode,
+        requireOtp
+      });
       if (res.token && res.user) {
-        applyUserSession({ ...res.user, locality: res.user.locality || 'Karnataka, India' }, res.token);
+        applyUserSession({ ...res.user, locality: res.user.locality || locality || 'Karnataka, India' }, res.token);
         setBackendConnected(true);
         return { ok: true, user: res.user };
       }
       return { ok: false, error: 'Registration failed' };
     } catch (err) {
       return { ok: false, error: err?.message || 'Unable to reach authentication server' };
+    }
+  };
+
+  const sendOtp = async ({ identifier, purpose = 'login' }) => {
+    return api.sendOtp({ identifier, purpose });
+  };
+
+  const verifyOtpLogin = async ({ identifier, code, role = 'consumer' }) => {
+    try {
+      const res = await api.verifyOtpLogin({ identifier, code, role });
+      if (res.token && res.user) {
+        applyUserSession({ ...res.user, locality: res.user.locality || 'Karnataka, India' }, res.token);
+        setBackendConnected(true);
+        return { ok: true, user: res.user };
+      }
+      return { ok: false, error: 'OTP verification failed' };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'OTP verification failed' };
+    }
+  };
+
+  const resetPasswordWithOtp = async ({ identifier, code, newPassword }) => {
+    try {
+      const res = await api.resetPassword({ identifier, code, newPassword });
+      if (res.token && res.user) {
+        applyUserSession({ ...res.user, locality: res.user.locality || 'Karnataka, India' }, res.token);
+        setBackendConnected(true);
+        return { ok: true, user: res.user };
+      }
+      return { ok: false, error: 'Password reset failed' };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Password reset failed' };
     }
   };
 
@@ -574,6 +624,9 @@ export const AppProvider = ({ children }) => {
         t,
         login,
         register,
+        sendOtp,
+        verifyOtpLogin,
+        resetPasswordWithOtp,
         logout
       }}
     >

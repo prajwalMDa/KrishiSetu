@@ -517,3 +517,108 @@ test('Razorpay config, HMAC signature verification, and verified order creation 
     else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
   }
 });
+
+test('OTP Auth: signup with OTP verification, OTP login, wrong-OTP rejection, and password reset work', async () => {
+  const uniquePhone = `98${String(Date.now()).slice(-8)}`;
+
+  // 1. Send signup OTP to mobile number
+  const sendSignupRes = await fetch(`${baseUrl}/api/auth/send-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: uniquePhone, purpose: 'signup' })
+  });
+  assert.equal(sendSignupRes.status, 200);
+  const signupOtp = await sendSignupRes.json();
+  assert.equal(signupOtp.sent, true);
+  assert.equal(signupOtp.channel, 'phone');
+  assert.match(signupOtp.devOtp, /^\d{6}$/);
+
+  // Immediate resend hits 25s cooldown (429)
+  const cooldownRes = await fetch(`${baseUrl}/api/auth/send-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: uniquePhone, purpose: 'signup' })
+  });
+  assert.equal(cooldownRes.status, 429);
+
+  // Registering with wrong OTP fails (400)
+  const badSignupRes = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Siddharth Gowda',
+      email: uniquePhone,
+      password: 'password123',
+      locality: 'Mysuru, Karnataka',
+      otpCode: '000000',
+      requireOtp: true
+    })
+  });
+  assert.equal(badSignupRes.status, 400);
+
+  // Registering with valid OTP succeeds (201)
+  const okSignupRes = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Siddharth Gowda',
+      email: uniquePhone,
+      password: 'password123',
+      locality: 'Mysuru, Karnataka',
+      otpCode: signupOtp.devOtp,
+      requireOtp: true
+    })
+  });
+  assert.equal(okSignupRes.status, 201);
+  const createdAuth = await okSignupRes.json();
+  assert.ok(createdAuth.token);
+  assert.equal(createdAuth.user.phone, `+91${uniquePhone}`);
+
+  // 2. OTP Login flow works for registered phone/email
+  const sendLoginRes = await fetch(`${baseUrl}/api/auth/send-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: uniquePhone, purpose: 'login' })
+  });
+  assert.equal(sendLoginRes.status, 200);
+  const loginOtp = await sendLoginRes.json();
+
+  const verifyLoginRes = await fetch(`${baseUrl}/api/auth/verify-otp-login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: uniquePhone, code: loginOtp.devOtp })
+  });
+  assert.equal(verifyLoginRes.status, 200);
+  const loginBody = await verifyLoginRes.json();
+  assert.ok(loginBody.token);
+  assert.equal(loginBody.user.id, createdAuth.user.id);
+
+  // 3. Password Reset via OTP updates password and allows password login
+  const sendResetRes = await fetch(`${baseUrl}/api/auth/send-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: uniquePhone, purpose: 'reset' })
+  });
+  assert.equal(sendResetRes.status, 200);
+  const resetOtp = await sendResetRes.json();
+
+  const resetRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      identifier: uniquePhone,
+      code: resetOtp.devOtp,
+      newPassword: 'newStrongPass99'
+    })
+  });
+  assert.equal(resetRes.status, 200);
+  const resetBody = await resetRes.json();
+  assert.equal(resetBody.reset, true);
+
+  const pwLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: uniquePhone, password: 'newStrongPass99' })
+  });
+  assert.equal(pwLoginRes.status, 200);
+});

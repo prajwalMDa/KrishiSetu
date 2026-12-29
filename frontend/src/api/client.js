@@ -28,6 +28,11 @@ export const api = {
   // Auth
   login: (payload) => request('/api/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   register: (payload) => request('/api/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
+  sendOtp: (payload) => request('/api/auth/send-otp', { method: 'POST', body: JSON.stringify(payload) }),
+  verifyOtpLogin: (payload) =>
+    request('/api/auth/verify-otp-login', { method: 'POST', body: JSON.stringify(payload) }),
+  resetPassword: (payload) =>
+    request('/api/auth/reset-password', { method: 'POST', body: JSON.stringify(payload) }),
   me: () => request('/api/auth/me'),
 
   // Products

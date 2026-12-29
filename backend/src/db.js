@@ -171,12 +171,24 @@ async function initPostgresSchema(pool) {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       email TEXT UNIQUE NOT NULL,
+      phone TEXT DEFAULT NULL,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK(role IN ('consumer', 'farmer', 'admin')),
       locality TEXT NOT NULL,
       rtc_parcel TEXT DEFAULT NULL,
       verified INTEGER NOT NULL DEFAULT 1,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS otp_codes (
+      id TEXT PRIMARY KEY,
+      identifier TEXT NOT NULL,
+      purpose TEXT NOT NULL CHECK(purpose IN ('login', 'signup', 'reset')),
+      code_hash TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at BIGINT NOT NULL,
+      consumed INTEGER NOT NULL DEFAULT 0,
+      created_at_ms BIGINT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS products (
@@ -265,6 +277,8 @@ async function initPostgresSchema(pool) {
     CREATE INDEX IF NOT EXISTS idx_orders_buyer_id ON orders (buyer_id);
     CREATE INDEX IF NOT EXISTS idx_orders_buyer_email ON orders (buyer_email);
     CREATE INDEX IF NOT EXISTS idx_reviews_product_id ON reviews (product_id);
+    CREATE INDEX IF NOT EXISTS idx_otp_identifier_purpose ON otp_codes (identifier, purpose);
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT DEFAULT NULL;
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'cod';
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'pending';
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_order_id TEXT DEFAULT NULL;
@@ -285,12 +299,24 @@ function initSqliteSchema(db) {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       email TEXT UNIQUE NOT NULL,
+      phone TEXT DEFAULT NULL,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK(role IN ('consumer', 'farmer', 'admin')),
       locality TEXT NOT NULL,
       rtc_parcel TEXT DEFAULT NULL,
       verified INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS otp_codes (
+      id TEXT PRIMARY KEY,
+      identifier TEXT NOT NULL,
+      purpose TEXT NOT NULL CHECK(purpose IN ('login', 'signup', 'reset')),
+      code_hash TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at INTEGER NOT NULL,
+      consumed INTEGER NOT NULL DEFAULT 0,
+      created_at_ms INTEGER NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS products (
@@ -373,6 +399,11 @@ function initSqliteSchema(db) {
       top_region TEXT NOT NULL
     );
   `);
+
+  const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userCols.includes('phone')) {
+    db.exec('ALTER TABLE users ADD COLUMN phone TEXT DEFAULT NULL;');
+  }
 
   const orderCols = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
   for (const col of [
