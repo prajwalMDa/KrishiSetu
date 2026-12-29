@@ -6,6 +6,77 @@ import { UpiQrCard } from '../components/UpiQrCard';
 import { api } from '../api/client';
 import { openRazorpayCheckout } from '../utils/razorpay';
 
+const CartQuantityControl = ({ item, onChangeQuantity }) => {
+  const [draft, setDraft] = useState(String(item.quantity));
+
+  useEffect(() => {
+    setDraft(String(item.quantity));
+  }, [item.quantity]);
+
+  const handleInputChange = (e) => {
+    const raw = e.target.value.replace(/\D/g, '');
+    setDraft(raw);
+    if (!raw) return;
+    const parsed = parseInt(raw, 10);
+    if (!Number.isNaN(parsed) && parsed >= 1) {
+      const clamped = Math.min(parsed, item.product.stockQuantity);
+      onChangeQuantity(item.product.id, clamped);
+      if (parsed > item.product.stockQuantity) {
+        setDraft(String(clamped));
+      }
+    }
+  };
+
+  const commitDraft = () => {
+    const parsed = parseInt(draft, 10);
+    if (Number.isNaN(parsed) || parsed < 1) {
+      setDraft(String(item.quantity));
+      return;
+    }
+    const clamped = Math.min(parsed, item.product.stockQuantity);
+    onChangeQuantity(item.product.id, clamped);
+    setDraft(String(clamped));
+  };
+
+  return (
+    <div className="input-group input-group-sm" style={{ width: '132px' }}>
+      <button
+        type="button"
+        className="btn btn-glass-outline p-1 px-2"
+        onClick={() => onChangeQuantity(item.product.id, item.quantity - 1)}
+        aria-label="Decrease quantity"
+      >
+        <Minus size={12} />
+      </button>
+      <input
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        aria-label="Quantity"
+        className="form-control text-center fw-bold px-1"
+        value={draft}
+        onChange={handleInputChange}
+        onBlur={commitDraft}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commitDraft();
+          }
+        }}
+      />
+      <button
+        type="button"
+        className="btn btn-glass-outline p-1 px-2"
+        onClick={() => onChangeQuantity(item.product.id, item.quantity + 1)}
+        disabled={item.quantity >= item.product.stockQuantity}
+        aria-label="Increase quantity"
+      >
+        <Plus size={12} />
+      </button>
+    </div>
+  );
+};
+
 export const CartCheckoutPage = () => {
   const { cart, updateCartQuantity, removeFromCart, placeOrder, razorpayConfig, userName, userEmail, userLocality, t } = useApp();
 
@@ -262,27 +333,10 @@ export const CartCheckoutPage = () => {
                             ₹{item.product.pricePerUnit} <span className="text-muted small">/{item.product.unit}</span>
                           </td>
                           <td>
-                            <div className="input-group input-group-sm" style={{ width: '110px' }}>
-                              <button
-                                className="btn btn-glass-outline p-1"
-                                onClick={() => updateCartQuantity(item.product.id, item.quantity - 1)}
-                              >
-                                <Minus size={12} />
-                              </button>
-                              <input
-                                type="text"
-                                readOnly
-                                className="form-control text-center fw-bold bg-white"
-                                value={item.quantity}
-                              />
-                              <button
-                                className="btn btn-glass-outline p-1"
-                                onClick={() => updateCartQuantity(item.product.id, item.quantity + 1)}
-                                disabled={item.quantity >= item.product.stockQuantity}
-                              >
-                                <Plus size={12} />
-                              </button>
-                            </div>
+                            <CartQuantityControl
+                              item={item}
+                              onChangeQuantity={updateCartQuantity}
+                            />
                             <small className="text-muted d-block mt-1">
                               {t.maxPrefix} {item.product.stockQuantity} {item.product.unit}
                             </small>
