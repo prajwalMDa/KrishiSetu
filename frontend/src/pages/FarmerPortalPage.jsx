@@ -9,6 +9,7 @@ import {
   SellerOrderActions
 } from '../components/OrderTrackingModal';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { getCategoryFallbackImage } from '../utils/produceImage';
 
 function compressImageFile(file) {
   return new Promise((resolve, reject) => {
@@ -64,7 +65,7 @@ export const FarmerPortalPage = () => {
     minOrderQty: 5,
     harvestDate: new Date().toISOString().split('T')[0],
     produceType: 'conventional',
-    imageUrl: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '',
     description: '',
     pickupLocation: userLocality || 'Karnataka, India',
     deliveryAvailable: true
@@ -104,8 +105,10 @@ export const FarmerPortalPage = () => {
     }
 
     try {
+      const resolvedImageUrl = formData.imageUrl.trim() || getCategoryFallbackImage(formData.category, formData.cropName);
       await addProduct({
         ...formData,
+        imageUrl: resolvedImageUrl,
         pricePerUnit: price,
         stockQuantity: Math.round(stock),
         minOrderQty: minQty,
@@ -120,7 +123,7 @@ export const FarmerPortalPage = () => {
     }
 
     setNotificationMsg(`Listing "${formData.cropName}" has been published under ${userName}.`);
-    setFormData((prev) => ({ ...prev, cropName: '', description: '' }));
+    setFormData((prev) => ({ ...prev, cropName: '', description: '', imageUrl: '' }));
     setActiveTab('inventory');
     setTimeout(() => setNotificationMsg(null), 3500);
   };
@@ -607,6 +610,7 @@ export const FarmerPortalPage = () => {
                       <input
                         type="text"
                         className="form-control glass-input flex-fill"
+                        placeholder="Optional: paste crop image URL or click Upload Photo"
                         value={formData.imageUrl}
                         onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
                       />
@@ -668,11 +672,11 @@ export const FarmerPortalPage = () => {
               <div className="glass-card overflow-hidden mb-3">
                 <div className="position-relative" style={{ height: '165px', backgroundColor: '#eef5ef' }}>
                   <img
-                    src={formData.imageUrl}
+                    src={formData.imageUrl.trim() || getCategoryFallbackImage(formData.category, formData.cropName)}
                     alt={formData.cropName || 'Harvest Preview'}
                     className="w-100 h-100 object-fit-cover"
                     onError={(e) => {
-                      e.currentTarget.style.display = 'none';
+                      e.currentTarget.src = getCategoryFallbackImage(formData.category, formData.cropName);
                     }}
                   />
                   <span className="position-absolute top-0 start-0 m-2 badge bg-white text-dark shadow-sm">

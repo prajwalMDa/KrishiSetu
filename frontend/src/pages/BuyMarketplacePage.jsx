@@ -4,25 +4,7 @@ import { Filter, ShieldCheck, MapPin, Check, Plus, AlertTriangle, Eye, SlidersHo
 import { useApp, getEffectiveMinOrderQty } from '../context/AppContext';
 import { localizeCategory, localizeCrop, localizeUnit } from '../data/translations';
 import { useModalBehavior } from '../hooks/useModalBehavior';
-
-const CATEGORY_COLORS = {
-  Vegetables: ['#15803d', '#dcfce7'],
-  Fruits: ['#b45309', '#fef3c7'],
-  Grains: ['#854d0e', '#fef9c3'],
-  'Leafy Greens': ['#166534', '#d1fae5'],
-};
-
-function getCategoryFallbackImage(category = 'Produce', cropName = '') {
-  const [fg, bg] = CATEGORY_COLORS[category] || ['#1e5235', '#e8f2ea'];
-  const title = (cropName || category).slice(0, 22);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360">
-    <rect width="600" height="360" fill="${bg}"/>
-    <circle cx="300" cy="145" r="56" fill="${fg}" fill-opacity="0.16"/>
-    <text x="300" y="155" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" font-weight="700" fill="${fg}">${category}</text>
-    <text x="300" y="235" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="600" fill="${fg}">${title}</text>
-  </svg>`;
-  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
-}
+import { getCategoryFallbackImage } from '../utils/produceImage';
 
 export const BuyMarketplacePage = () => {
   const { products, addToCart, userId, t, language } = useApp();

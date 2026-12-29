@@ -72,7 +72,7 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
     minOrderQty = 5,
     harvestDate,
     produceType = 'conventional',
-    imageUrl = 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=600&q=80',
+    imageUrl = '',
     description = '',
     pickupLocation = 'Kolar APMC Yard, Karnataka',
     deliveryAvailable = true,
@@ -102,6 +102,10 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
   const resolvedFarmerId = req.user?.id || farmerId || 'farm-101';
   const resolvedFarmerName = req.user?.name || farmerName || 'Raghavendra Kulkarni';
 
+  const trimmedImage = String(imageUrl || '').trim();
+  const safeCategorySvg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360"><rect width="600" height="360" fill="#dcfce7"/><text x="300" y="185" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" font-weight="700" fill="#15803d">${String(cropName || category).slice(0, 24).replace(/[<>&"']/g, '')}</text></svg>`;
+  const resolvedImageUrl = trimmedImage || `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(safeCategorySvg)}`;
+
   await dbRun(
     `INSERT INTO products (
       id, farmer_id, farmer_name, farmer_locality, farmer_verified,
@@ -121,7 +125,7 @@ router.post('/', optionalAuth, asyncRoute(async (req, res) => {
       normalizedMinOrderQty,
       String(harvestDate),
       produceType === 'organic' ? 'organic' : 'conventional',
-      String(imageUrl),
+      resolvedImageUrl,
       String(description),
       String(pickupLocation),
       deliveryAvailable ? 1 : 0
