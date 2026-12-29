@@ -35,18 +35,18 @@ export const SiteHeader = () => {
   }, []);
 
   return (
-    <header className="navbar-glass sticky-top py-2">
-      <div className="container d-flex align-items-center justify-content-between">
+    <header className="navbar-glass sticky-top py-2 py-lg-2">
+      <div className="container d-flex align-items-center justify-content-between gap-2">
         {/* Brand */}
         <Link to="/" className="d-flex align-items-center gap-2 text-decoration-none min-w-0" onClick={closeMenu}>
-          <div className="d-inline-flex align-items-center justify-content-center bg-white rounded-3 p-1 p-sm-2 shadow-sm border border-success border-opacity-25 flex-shrink-0">
-            <Sprout size={22} className="text-success" />
+          <div className="mobile-brand-icon d-inline-flex align-items-center justify-content-center bg-white rounded-3 p-2 shadow-sm border border-success border-opacity-25 flex-shrink-0">
+            <Sprout size={24} className="text-success" />
           </div>
           <div className="min-w-0">
-            <div className="fw-bold text-nowrap text-truncate" style={{ color: 'var(--color-primary-dark)', fontSize: '1.1rem', letterSpacing: '-0.02em', lineHeight: '1.15' }}>
+            <div className="mobile-brand-title fw-bold text-nowrap text-truncate" style={{ color: 'var(--color-primary-dark)', fontSize: '1.18rem', letterSpacing: '-0.02em', lineHeight: '1.15' }}>
               {t.brandTitle}
             </div>
-            <span className="text-nowrap d-none d-sm-block" style={{ fontSize: '0.65rem', color: 'var(--color-text-muted)', fontWeight: 600, letterSpacing: '0.04em' }}>
+            <span className="mobile-brand-sub text-nowrap text-truncate d-block" style={{ fontSize: '0.62rem', color: 'var(--color-text-muted)', fontWeight: 600, letterSpacing: '0.03em' }}>
               {t.brandSubtitle}
             </span>
           </div>
@@ -83,13 +83,13 @@ export const SiteHeader = () => {
         </nav>
 
         {/* Right Action Icons: Cart, Profile (with Language, Theme, Role inside), Hamburger */}
-        <div className="d-flex align-items-center gap-2">
+        <div className="d-flex align-items-center gap-2 flex-shrink-0">
           {/* Cart Icon */}
-          <Link to="/cart" className="btn btn-glass-outline position-relative px-2 px-sm-3 py-1 d-flex align-items-center gap-1" onClick={closeMenu}>
-            <ShoppingCart size={17} />
-            <span className="d-none d-sm-inline" style={{ fontSize: '0.85rem' }}>{t.cart}</span>
+          <Link to="/cart" className="mobile-nav-action btn btn-glass-outline position-relative px-2 px-sm-3 py-1 d-flex align-items-center justify-content-center gap-1" onClick={closeMenu} aria-label={t.cart}>
+            <ShoppingCart size={20} />
+            <span className="d-none d-sm-inline" style={{ fontSize: '0.88rem' }}>{t.cart}</span>
             {totalCartCount > 0 && (
-              <span className="fw-bold text-success" style={{ fontSize: '0.8rem' }}>
+              <span className="fw-bold text-success" style={{ fontSize: '0.85rem' }}>
                 ({totalCartCount})
               </span>
             )}
@@ -98,18 +98,19 @@ export const SiteHeader = () => {
           {/* User Profile & Settings Dropdown */}
           <div className="position-relative" ref={profileDropdownRef}>
             <button
-              className="btn btn-glass-outline btn-sm d-flex align-items-center gap-2 px-2 px-sm-3 shadow-sm"
+              className="mobile-nav-action btn btn-glass-outline d-flex align-items-center justify-content-center gap-1 gap-sm-2 px-2 px-sm-3 shadow-sm"
               type="button"
               onClick={() => setProfileMenuOpen(!profileMenuOpen)}
               aria-expanded={profileMenuOpen}
+              aria-label="Account menu"
             >
               <div className="d-inline-flex align-items-center justify-content-center bg-success bg-opacity-10 rounded-circle p-1">
-                <User size={15} className="text-success" />
+                <User size={18} className="text-success" />
               </div>
-              <span className="fw-semibold d-none d-sm-inline" style={{ fontSize: '0.82rem' }}>
+              <span className="fw-semibold d-none d-sm-inline" style={{ fontSize: '0.86rem' }}>
                 {isLoggedIn ? (userName ? userName.split(' ')[0] : 'Profile') : t.signIn}
               </span>
-              <ChevronDown size={14} className="text-muted" />
+              <ChevronDown size={16} className="text-muted" />
             </button>
 
             {/* Profile Menu Popup Card */}
@@ -253,12 +254,12 @@ export const SiteHeader = () => {
 
           {/* Mobile Hamburger Toggle Button */}
           <button
-            className="btn btn-glass-outline d-lg-none p-1 ms-1 d-flex align-items-center justify-content-center"
+            className="mobile-nav-action btn btn-glass-outline d-lg-none p-2 d-flex align-items-center justify-content-center"
             type="button"
             aria-label="Toggle navigation"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           >
-            {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
+            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
         </div>
       </div>

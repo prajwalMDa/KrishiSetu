@@ -608,6 +608,37 @@ body.home-bg {
 }
 
 /* Mobile responsive enhancements */
+@media (max-width: 991.98px) {
+  .navbar-glass {
+    padding-top: 0.65rem !important;
+    padding-bottom: 0.65rem !important;
+  }
+
+  .mobile-brand-icon {
+    width: 42px;
+    height: 42px;
+  }
+
+  .mobile-brand-title {
+    font-size: 1.32rem !important;
+  }
+
+  .mobile-brand-sub {
+    font-size: 0.56rem !important;
+  }
+
+  .mobile-nav-action {
+    min-width: 44px;
+    height: 44px;
+    border-radius: 10px !important;
+  }
+
+  .mobile-nav-drawer .nav-link-glass {
+    font-size: 1.02rem;
+    padding: 0.72rem 0.95rem;
+  }
+}
+
 @media (max-width: 768px) {
   .glass-panel {
     border-radius: 12px;
