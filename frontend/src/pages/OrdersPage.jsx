@@ -9,6 +9,10 @@ import {
   BuyerOrderActions,
   SellerOrderActions
 } from '../components/OrderTrackingModal';
+import {
+  MobileBuyerOrderCardList,
+  MobileSellerOrderCardList
+} from '../components/MobileOrderCards';
 
 export const OrdersPage = () => {
   const {
@@ -116,51 +120,62 @@ export const OrdersPage = () => {
               </Link>
             </div>
           ) : (
-            <div className="table-responsive">
-              <table className="table table-glass align-middle mb-0">
-                <thead>
-                  <tr>
-                    <th>{t.colOrderRef}</th>
-                    <th>{t.colProduce}</th>
-                    <th>{t.colTotal}</th>
-                    <th>{t.colDestination}</th>
-                    <th>{t.colStatus}</th>
-                    <th>{t.colAction}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {myPurchases.map((order) => (
-                    <tr key={order.orderId}>
-                      <td className="text-nowrap">
-                        <span className="fw-bold text-dark">{order.orderId}</span>
-                        <div className="small text-muted">{order.orderDate}</div>
-                      </td>
-                      <td>
-                        <span className="fw-bold text-nowrap">{localizeCrop(order.cropName, language)}</span>
-                        <div className="small text-muted">{order.quantity} {order.unit}</div>
-                      </td>
-                      <td className="fw-bold text-success text-nowrap">
-                        ₹{order.totalPrice}
-                      </td>
-                      <td className="small text-muted" style={{ maxWidth: '240px' }}>
-                        {order.customerAddress}
-                      </td>
-                      <td>
-                        <OrderStatusCell order={order} t={t} />
-                      </td>
-                      <td className="text-nowrap">
-                        <BuyerOrderActions
-                          order={order}
-                          onOpenDetails={(o) => setTrackingTarget({ order: o, canReview: true })}
-                          onRequestCancel={(o) => setCancelTarget({ order: o, roleContext: 'buyer' })}
-                          t={t}
-                        />
-                      </td>
+            <>
+              <div className="d-md-none">
+                <MobileBuyerOrderCardList
+                  orders={myPurchases}
+                  onOpenDetails={(o) => setTrackingTarget({ order: o, canReview: true })}
+                  onRequestCancel={(o) => setCancelTarget({ order: o, roleContext: 'buyer' })}
+                  t={t}
+                  language={language}
+                />
+              </div>
+              <div className="table-responsive d-none d-md-block">
+                <table className="table table-glass align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>{t.colOrderRef}</th>
+                      <th>{t.colProduce}</th>
+                      <th>{t.colTotal}</th>
+                      <th>{t.colDestination}</th>
+                      <th>{t.colStatus}</th>
+                      <th>{t.colAction}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {myPurchases.map((order) => (
+                      <tr key={order.orderId}>
+                        <td className="text-nowrap">
+                          <span className="fw-bold text-dark">{order.orderId}</span>
+                          <div className="small text-muted">{order.orderDate}</div>
+                        </td>
+                        <td>
+                          <span className="fw-bold text-nowrap">{localizeCrop(order.cropName, language)}</span>
+                          <div className="small text-muted">{order.quantity} {order.unit}</div>
+                        </td>
+                        <td className="fw-bold text-success text-nowrap">
+                          ₹{order.totalPrice}
+                        </td>
+                        <td className="small text-muted" style={{ maxWidth: '240px' }}>
+                          {order.customerAddress}
+                        </td>
+                        <td>
+                          <OrderStatusCell order={order} t={t} />
+                        </td>
+                        <td className="text-nowrap">
+                          <BuyerOrderActions
+                            order={order}
+                            onOpenDetails={(o) => setTrackingTarget({ order: o, canReview: true })}
+                            onRequestCancel={(o) => setCancelTarget({ order: o, roleContext: 'buyer' })}
+                            t={t}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -184,53 +199,65 @@ export const OrdersPage = () => {
               </Link>
             </div>
           ) : (
-            <div className="table-responsive">
-              <table className="table table-glass align-middle mb-0">
-                <thead>
-                  <tr>
-                    <th>{t.colOrderRef}</th>
-                    <th>{t.colCustomer}</th>
-                    <th>{t.colProduce}</th>
-                    <th>{t.colTotal}</th>
-                    <th>{t.colStatus}</th>
-                    <th>{t.colAction}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {mySalesOrders.map((order) => (
-                    <tr key={order.orderId}>
-                      <td className="text-nowrap">
-                        <span className="fw-bold text-dark">{order.orderId}</span>
-                        <div className="small text-muted">{order.orderDate}</div>
-                      </td>
-                      <td>
-                        <div className="fw-semibold text-nowrap">{order.customerName}</div>
-                        <div className="small text-muted">{order.customerPhone}</div>
-                      </td>
-                      <td>
-                        <span className="fw-bold text-nowrap">{localizeCrop(order.cropName, language)}</span>
-                        <div className="small text-muted">{order.quantity} {order.unit}</div>
-                      </td>
-                      <td className="fw-bold text-success text-nowrap">
-                        ₹{order.totalPrice}
-                      </td>
-                      <td>
-                        <OrderStatusCell order={order} t={t} />
-                      </td>
-                      <td className="text-nowrap">
-                        <SellerOrderActions
-                          order={order}
-                          onAdvanceStatus={updateOrderStatus}
-                          onOpenDetails={(o) => setTrackingTarget({ order: o, canReview: false })}
-                          onRequestCancel={(o) => setCancelTarget({ order: o, roleContext: 'seller' })}
-                          t={t}
-                        />
-                      </td>
+            <>
+              <div className="d-md-none">
+                <MobileSellerOrderCardList
+                  orders={mySalesOrders}
+                  onAdvanceStatus={updateOrderStatus}
+                  onOpenDetails={(o) => setTrackingTarget({ order: o, canReview: false })}
+                  onRequestCancel={(o) => setCancelTarget({ order: o, roleContext: 'seller' })}
+                  t={t}
+                  language={language}
+                />
+              </div>
+              <div className="table-responsive d-none d-md-block">
+                <table className="table table-glass align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>{t.colOrderRef}</th>
+                      <th>{t.colCustomer}</th>
+                      <th>{t.colProduce}</th>
+                      <th>{t.colTotal}</th>
+                      <th>{t.colStatus}</th>
+                      <th>{t.colAction}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {mySalesOrders.map((order) => (
+                      <tr key={order.orderId}>
+                        <td className="text-nowrap">
+                          <span className="fw-bold text-dark">{order.orderId}</span>
+                          <div className="small text-muted">{order.orderDate}</div>
+                        </td>
+                        <td>
+                          <div className="fw-semibold text-nowrap">{order.customerName}</div>
+                          <div className="small text-muted">{order.customerPhone}</div>
+                        </td>
+                        <td>
+                          <span className="fw-bold text-nowrap">{localizeCrop(order.cropName, language)}</span>
+                          <div className="small text-muted">{order.quantity} {order.unit}</div>
+                        </td>
+                        <td className="fw-bold text-success text-nowrap">
+                          ₹{order.totalPrice}
+                        </td>
+                        <td>
+                          <OrderStatusCell order={order} t={t} />
+                        </td>
+                        <td className="text-nowrap">
+                          <SellerOrderActions
+                            order={order}
+                            onAdvanceStatus={updateOrderStatus}
+                            onOpenDetails={(o) => setTrackingTarget({ order: o, canReview: false })}
+                            onRequestCancel={(o) => setCancelTarget({ order: o, roleContext: 'seller' })}
+                            t={t}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}

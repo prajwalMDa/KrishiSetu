@@ -8,6 +8,10 @@ import {
   BuyerOrderActions,
   SellerOrderActions
 } from '../components/OrderTrackingModal';
+import {
+  MobileBuyerOrderCardList,
+  MobileSellerOrderCardList
+} from '../components/MobileOrderCards';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { getCategoryFallbackImage } from '../utils/produceImage';
 
@@ -267,7 +271,68 @@ export const FarmerPortalPage = () => {
             <small className="text-muted d-none d-sm-inline">{t.autoDecrements}</small>
           </div>
 
-          <div className="table-responsive">
+          {/* Mobile Stacked Inventory Cards */}
+          <div className="d-md-none d-flex flex-column gap-3 mb-2">
+            {myProducts.length === 0 ? (
+              <div className="text-center text-muted py-4 small">{t.noPublishedByYou}</div>
+            ) : (
+              myProducts.map((item) => (
+                <div key={item.id} className="glass-card p-3">
+                  <div className="d-flex align-items-center gap-3 mb-2">
+                    <img
+                      src={item.imageUrl}
+                      alt={item.cropName}
+                      className="rounded flex-shrink-0"
+                      style={{ width: '48px', height: '48px', objectFit: 'cover' }}
+                    />
+                    <div className="flex-grow-1 min-w-0">
+                      <div className="fw-bold text-dark text-truncate">{localizeCrop(item.cropName, language)}</div>
+                      <small className="text-muted d-block text-truncate">
+                        {localizeCategory(item.category, language)} • {item.farmerLocality.split(',')[0]}
+                      </small>
+                    </div>
+                    <div className="text-end flex-shrink-0">
+                      <div className="fw-bold text-success">₹{item.pricePerUnit}/{item.unit}</div>
+                      {item.stockQuantity > 0 ? (
+                        <span className="small fw-semibold text-success">{t.statusAvailable}</span>
+                      ) : (
+                        <span className="small fw-semibold text-danger">{t.statusSoldOut}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="d-flex justify-content-between align-items-center pt-2 border-top small">
+                    <span className="text-muted">
+                      Stock: <strong>{item.stockQuantity} {item.unit}</strong> • Min: <strong>{item.minOrderQty || 5}</strong>
+                    </span>
+                    <div className="d-flex gap-1">
+                      <button
+                        className="btn btn-glass-outline btn-sm py-1 px-2"
+                        title={t.editListingTitle}
+                        onClick={() => {
+                          setEditingProduct({
+                            ...item,
+                            minOrderQty: item.minOrderQty ?? 5
+                          });
+                          setEditErrorMsg(null);
+                        }}
+                      >
+                        <Edit size={13} />
+                      </button>
+                      <button
+                        className="btn btn-outline-danger btn-sm py-1 px-2"
+                        title={t.archiveListingTitle}
+                        onClick={() => handleArchiveProduct(item)}
+                      >
+                        <Archive size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="table-responsive d-none d-md-block">
             <table className="table table-glass align-middle mb-0">
               <thead>
                 <tr>
@@ -371,7 +436,19 @@ export const FarmerPortalPage = () => {
               <small className="text-muted d-none d-sm-inline">{t.reviewAdvanceSub}</small>
             </div>
 
-            <div className="table-responsive">
+            <div className="d-md-none">
+              <MobileSellerOrderCardList
+                orders={mySalesOrders}
+                onAdvanceStatus={updateOrderStatus}
+                onOpenDetails={(o) => setTrackingTarget({ order: o, canReview: false })}
+                onRequestCancel={(o) => setCancelTarget({ order: o, roleContext: 'seller' })}
+                emptyText={t.noIncomingSales}
+                t={t}
+                language={language}
+              />
+            </div>
+
+            <div className="table-responsive d-none d-md-block">
               <table className="table table-glass align-middle mb-0">
                 <thead>
                   <tr>
@@ -437,7 +514,18 @@ export const FarmerPortalPage = () => {
               <small className="text-muted d-none d-sm-inline">{t.myPurchasesSub}</small>
             </div>
 
-            <div className="table-responsive">
+            <div className="d-md-none">
+              <MobileBuyerOrderCardList
+                orders={myPurchaseOrders}
+                onOpenDetails={(o) => setTrackingTarget({ order: o, canReview: true })}
+                onRequestCancel={(o) => setCancelTarget({ order: o, roleContext: 'buyer' })}
+                emptyText={t.noPurchasesYet}
+                t={t}
+                language={language}
+              />
+            </div>
+
+            <div className="table-responsive d-none d-md-block">
               <table className="table table-glass align-middle mb-0">
                 <thead>
                   <tr>
