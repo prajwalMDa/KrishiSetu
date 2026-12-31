@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
-import { MessageSquare, X, Send, Square, Sparkles, RotateCcw, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { MessageSquare, X, Send, Square, Sparkles, RotateCcw, AlertTriangle, CheckCircle2, Phone } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { api } from '../api/client';
+import { LiveCallModal } from './LiveCallModal';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 export const KrishiChatbot = () => {
   const { language, theme, t } = useApp();
   const [isOpen, setIsOpen] = useState(false);
+  const [callOpen, setCallOpen] = useState(false);
   const [input, setInput] = useState('');
   const [gatewayConfigured, setGatewayConfigured] = useState(true);
   const messagesEndRef = useRef(null);
@@ -131,6 +133,19 @@ export const KrishiChatbot = () => {
             </div>
 
             <div className="d-flex align-items-center gap-1 flex-shrink-0">
+              <button
+                type="button"
+                className="btn btn-sm rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1 fw-semibold border-0"
+                style={{ backgroundColor: '#10b981', color: '#042312', fontSize: '0.75rem' }}
+                title="Start Live Voice Call"
+                onClick={() => {
+                  setIsOpen(false);
+                  setCallOpen(true);
+                }}
+              >
+                <Phone size={13} />
+                <span>Call</span>
+              </button>
               {messages.length > 0 && (
                 <button
                   type="button"
@@ -286,19 +301,42 @@ export const KrishiChatbot = () => {
         </div>
       )}
 
-      {/* Floating Toggle Button */}
-      <button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="btn btn-glass-primary rounded-pill shadow-lg d-flex align-items-center gap-2 px-3 py-2 ms-auto"
-        aria-expanded={isOpen}
-        aria-label={t.chatTitle}
-      >
-        {isOpen ? <X size={18} /> : <MessageSquare size={18} />}
-        <span className="fw-semibold d-none d-sm-inline" style={{ fontSize: '0.88rem' }}>
-          {t.chatTitle}
-        </span>
-      </button>
+      {/* Floating Action Buttons: Live Call + Chat */}
+      <div className="d-flex align-items-center gap-2 ms-auto justify-content-end">
+        <button
+          type="button"
+          onClick={() => {
+            setIsOpen(false);
+            setCallOpen(true);
+          }}
+          className="btn rounded-pill shadow-lg d-flex align-items-center gap-2 px-3 py-2 fw-semibold border"
+          style={{
+            backgroundColor: '#064e3b',
+            color: '#ecfdf5',
+            borderColor: 'rgba(110, 231, 183, 0.45)',
+            fontSize: '0.86rem'
+          }}
+          aria-label="Call Kisan Sahayak"
+        >
+          <Phone size={17} className="text-success-emphasis" style={{ color: '#6ee7b7' }} />
+          <span className="d-none d-sm-inline">Live Call</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsOpen((prev) => !prev)}
+          className="btn btn-glass-primary rounded-pill shadow-lg d-flex align-items-center gap-2 px-3 py-2"
+          aria-expanded={isOpen}
+          aria-label={t.chatTitle}
+        >
+          {isOpen ? <X size={18} /> : <MessageSquare size={18} />}
+          <span className="fw-semibold d-none d-sm-inline" style={{ fontSize: '0.88rem' }}>
+            {t.chatTitle}
+          </span>
+        </button>
+      </div>
+
+      <LiveCallModal isOpen={callOpen} onClose={() => setCallOpen(false)} />
     </div>
   );
 };

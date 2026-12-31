@@ -9,10 +9,11 @@ import {
   isStepCount
 } from 'ai';
 import { google } from '@ai-sdk/google';
+import { GoogleGenAI, Modality } from '@google/genai';
 import { z } from 'zod';
 import { dbAll, dbGet, mapProductRow, mapOrderRow } from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
-import { generateBuiltInReply } from '../services/krishiAssistant.js';
+import { generateBuiltInReply, buildLiveCallContext } from '../services/krishiAssistant.js';
 import {
   KARNATAKA_REGIONS,
   getMandiSummaries,
@@ -23,6 +24,7 @@ const router = express.Router();
 
 const DEFAULT_GATEWAY_MODEL = process.env.AI_GATEWAY_MODEL || 'google/gemini-3.8-flash';
 const DEFAULT_GOOGLE_MODEL = process.env.GOOGLE_MODEL || 'gemini-2.5-flash';
+const DEFAULT_LIVE_MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-2.5-flash-native-audio-preview-12-2025';
 
 function resolveLanguageModelConfig() {
   const googleKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
@@ -56,7 +58,9 @@ function buildKrishiAgent({ model, language = 'en', user = null }) {
   const languageDirective =
     language === 'kn'
       ? 'Always reply primarily in clear, natural Kannada (ಕನ್ನಡ), using ₹ for Indian Rupees. Keep numbers and crop names clear.'
-      : 'Reply clearly and concisely in English (unless the user writes in Kannada, in which case reply in Kannada). Use ₹ for Indian Rupees.';
+      : language === 'hi'
+        ? 'Always reply primarily in clear, natural conversational Hindi (हिन्दी), using ₹ for Indian Rupees.'
+        : 'Reply clearly and concisely in English (unless the user speaks/writes in Kannada or Hindi, in which case match their language). Use ₹ for Indian Rupees.';
 
   const userContext = user
     ? `Signed-in user: ${user.name} (${user.email}, userId=${user.id}).`
@@ -312,11 +316,98 @@ async function resolveStreamWithFallback({ llmStream, messages, language, user }
 
 router.get('/status', (_req, res) => {
   const cfg = resolveLanguageModelConfig();
+  const hasGeminiLiveKey = Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY);
   res.json({
     configured: true,
     mode: cfg.mode,
-    model: cfg.modelName
+    model: cfg.modelName,
+    liveAudioAvailable: hasGeminiLiveKey,
+    liveModel: DEFAULT_LIVE_MODEL
   });
+});
+
+/**
+ * Mints a single-use ephemeral token for Gemini Multimodal Live native audio calls.
+ * Falls back cleanly with { available: false } if no direct Gemini API key is configured.
+ */
+router.post('/live-token', optionalAuth, async (req, res) => {
+  const { language = 'en' } = req.body || {};
+  const googleKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
+
+  if (!googleKey) {
+    return res.json({
+      available: false,
+      reason: 'missing_gemini_key',
+      model: DEFAULT_LIVE_MODEL
+    });
+  }
+
+  try {
+    const langInstruction =
+      language === 'kn'
+        ? 'Start the call warmly in Kannada (ಕನ್ನಡ), and continue in Kannada unless the caller switches to Hindi or English.'
+        : language === 'hi'
+          ? 'Start the call warmly in Hindi (हिन्दी), and continue in Hindi unless the caller switches to Kannada or English.'
+          : 'Start the call warmly in Indian English, and fluently switch to Hindi or Kannada if the caller speaks either language.';
+
+    const liveSnapshot = await buildLiveCallContext(req.user || null);
+    const systemInstruction = [
+      'You are KrishiSetu Kisan Sahayak, a warm, empathetic human-sounding customer care executive on a live voice phone call with a Karnataka farmer or buyer.',
+      'Speak naturally like a helpful person in short, clear conversational sentences (avoid markdown bullets, symbols, or long lists since this is spoken audio).',
+      'Help with live Karnataka APMC mandi rates, publishing harvests (Minimum Order Qty 5 units, Stock > 0, 0% brokerage), Razorpay QR/checkout & 24-hour refunds, and tracking orders.',
+      'Kisan Helpdesk toll-free fallback is 1800-425-3553 and email is krishisetu.helpdesk@gmail.com.',
+      langInstruction,
+      liveSnapshot
+    ].join(' ');
+
+    const voiceName = process.env.GEMINI_LIVE_VOICE || 'Aoede';
+    const liveConfig = {
+      responseModalities: [Modality.AUDIO],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName }
+        }
+      },
+      inputAudioTranscription: {},
+      outputAudioTranscription: {},
+      systemInstruction
+    };
+
+    const ai = new GoogleGenAI({
+      apiKey: googleKey,
+      httpOptions: { apiVersion: 'v1alpha' }
+    });
+
+    const expireTime = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const newSessionExpireTime = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+
+    const tokenRes = await ai.authTokens.create({
+      config: {
+        uses: 1,
+        expireTime,
+        newSessionExpireTime,
+        liveConnectConstraints: {
+          model: DEFAULT_LIVE_MODEL,
+          config: liveConfig
+        }
+      }
+    });
+
+    return res.json({
+      available: true,
+      token: tokenRes.name,
+      model: DEFAULT_LIVE_MODEL,
+      voiceName,
+      liveConfig
+    });
+  } catch (err) {
+    console.error('Gemini Live token creation failed:', err?.message || err);
+    return res.json({
+      available: false,
+      reason: err?.message || 'token_creation_failed',
+      model: DEFAULT_LIVE_MODEL
+    });
+  }
 });
 
 router.post('/', optionalAuth, async (req, res) => {

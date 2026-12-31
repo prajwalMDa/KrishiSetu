@@ -82,6 +82,8 @@ export const api = {
     return request(`/api/market/candles?${qs}`);
   },
   chatStatus: () => request('/api/chat/status'),
+  createLiveCallToken: (language = 'en') =>
+    request('/api/chat/live-token', { method: 'POST', body: JSON.stringify({ language }) }),
 };
 
 export function getMarketWebSocketUrl() {

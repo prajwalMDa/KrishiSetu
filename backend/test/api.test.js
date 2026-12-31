@@ -426,6 +426,29 @@ test('GET /api/chat/status and POST /api/chat stream Kolar mandi response seamle
   const sseText = await chatRes.text();
   assert.match(sseText, /Kolar APMC Mandi/);
   assert.match(sseText, /Tomato/);
+
+  // Hindi support & live-token safe fallback when no GEMINI_API_KEY is set
+  const hiRes = await fetch(`${baseUrl}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      language: 'hi',
+      messages: [{ id: '2', role: 'user', parts: [{ type: 'text', text: 'Kolar mandi bhav' }] }]
+    })
+  });
+  assert.equal(hiRes.status, 200);
+  const hiText = await hiRes.text();
+  assert.match(hiText, /Kolar APMC|मंडी/);
+
+  const liveTokRes = await fetch(`${baseUrl}/api/chat/live-token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ language: 'hi' })
+  });
+  assert.equal(liveTokRes.status, 200);
+  const liveTokBody = await liveTokRes.json();
+  assert.equal(typeof liveTokBody.available, 'boolean');
+  assert.ok(liveTokBody.model);
 });
 
 test('Razorpay config, HMAC signature verification, and verified order creation work securely', async () => {
