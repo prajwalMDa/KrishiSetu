@@ -14,9 +14,51 @@ export const KrishiChatbot = () => {
   const [callOpen, setCallOpen] = useState(false);
   const [input, setInput] = useState('');
   const [gatewayConfigured, setGatewayConfigured] = useState(true);
+  const prefetchedLiveTokenRef = useRef(null);
+  const prefetchPromiseRef = useRef(null);
   const messagesEndRef = useRef(null);
   const languageRef = useRef(language);
   languageRef.current = language;
+
+  const warmLiveToken = (langOverride) => {
+    const langCode = langOverride || (languageRef.current === 'kn' || languageRef.current === 'hi' ? languageRef.current : 'en');
+    const cached = prefetchedLiveTokenRef.current;
+    if (cached && cached.lang === langCode && Date.now() - cached.ts < 80_000) {
+      return prefetchPromiseRef.current || Promise.resolve(cached.data);
+    }
+    if (prefetchPromiseRef.current) return prefetchPromiseRef.current;
+
+    const p = api
+      .createLiveCallToken(langCode)
+      .then((data) => {
+        if (data?.available && data?.token) {
+          prefetchedLiveTokenRef.current = { lang: langCode, ts: Date.now(), data };
+        }
+        return data;
+      })
+      .catch(() => null)
+      .finally(() => {
+        prefetchPromiseRef.current = null;
+      });
+    prefetchPromiseRef.current = p;
+    return p;
+  };
+
+  const consumePrefetchedToken = (langCode) => {
+    const cached = prefetchedLiveTokenRef.current;
+    if (cached && cached.lang === langCode && Date.now() - cached.ts < 80_000) {
+      prefetchedLiveTokenRef.current = null;
+      return cached.data;
+    }
+    return null;
+  };
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      warmLiveToken();
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const transport = useMemo(
     () =>
@@ -305,6 +347,8 @@ export const KrishiChatbot = () => {
       <div className="d-flex align-items-center gap-2 ms-auto justify-content-end">
         <button
           type="button"
+          onMouseEnter={() => warmLiveToken()}
+          onTouchStart={() => warmLiveToken()}
           onClick={() => {
             setIsOpen(false);
             setCallOpen(true);
@@ -336,7 +380,14 @@ export const KrishiChatbot = () => {
         </button>
       </div>
 
-      <LiveCallModal isOpen={callOpen} onClose={() => setCallOpen(false)} />
+      <LiveCallModal
+        isOpen={callOpen}
+        onClose={() => {
+          setCallOpen(false);
+          setTimeout(() => warmLiveToken(), 500);
+        }}
+        consumePrefetchedToken={consumePrefetchedToken}
+      />
     </div>
   );
 };

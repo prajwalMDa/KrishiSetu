@@ -74,41 +74,52 @@ function detectLang(rawQuery = '', language = 'en') {
   return 'en';
 }
 
+let cachedGuestSnapshot = { ts: 0, text: '' };
+
 export async function buildLiveCallContext(user = null) {
+  if (!user && cachedGuestSnapshot.text && Date.now() - cachedGuestSnapshot.ts < 30_000) {
+    return cachedGuestSnapshot.text;
+  }
+
   const [productRows, orderRows] = await Promise.all([
-    dbAll('SELECT * FROM products WHERE stock_quantity > 0 ORDER BY created_at DESC LIMIT 10'),
+    dbAll('SELECT * FROM products WHERE stock_quantity > 0 ORDER BY created_at DESC LIMIT 6'),
     user
       ? dbAll(
-          'SELECT * FROM orders WHERE seller_id = ? OR buyer_id = ? OR buyer_email = ? ORDER BY created_at DESC LIMIT 5',
+          'SELECT * FROM orders WHERE seller_id = ? OR buyer_id = ? OR buyer_email = ? ORDER BY created_at DESC LIMIT 4',
           [user.id, user.id, user.email || '']
         )
       : Promise.resolve([])
   ]);
 
   const kolarRates = getMandiSummaries(KARNATAKA_REGIONS[0])
-    .slice(0, 6)
-    .map((m) => `${m.cropName}: ₹${m.currentAvgPrice}/${m.unit} (${m.demandStatus})`)
-    .join('; ');
+    .slice(0, 5)
+    .map((m) => `${m.cropName}: ₹${m.currentAvgPrice}/${m.unit}`)
+    .join(', ');
 
   const liveProducts = productRows
     .map(mapProductRow)
-    .map((p) => `${p.cropName} (${p.produceType}) ₹${p.pricePerUnit}/${p.unit}, stock ${p.stockQuantity}, min order ${p.minOrderQty}, farmer ${p.farmerName} (${p.farmerLocality})`)
+    .map((p) => `${p.cropName} ₹${p.pricePerUnit}/${p.unit} (stock ${p.stockQuantity}, min ${p.minOrderQty})`)
     .join('; ');
 
   const recentOrders = orderRows
     .map(mapOrderRow)
-    .map((o) => `${o.orderId}: ${o.cropName} ${o.quantity} ${o.unit}, ₹${o.totalPrice}, status=${o.status}, payment=${o.paymentStatus}${o.refundStatus ? `, refund=${o.refundStatus}` : ''}`)
+    .map((o) => `${o.orderId} ${o.cropName} ₹${o.totalPrice} [${o.status}/${o.paymentStatus}]`)
     .join('; ');
 
-  return [
-    `Live Kolar APMC Mandi Benchmarks: ${kolarRates}.`,
-    liveProducts ? `Active Farm Produce Listings: ${liveProducts}.` : '',
+  const result = [
+    `Kolar Mandi: ${kolarRates}.`,
+    liveProducts ? `Listings: ${liveProducts}.` : '',
     user
-      ? `Caller is signed in as ${user.name} (${user.email}).${recentOrders ? ` Recent orders: ${recentOrders}.` : ' No orders placed yet.'}`
-      : 'Caller is browsing as a guest (ask them to sign in or share an Order ID like ORD-KA-9401 if tracking an order).'
+      ? `Caller: ${user.name} (${user.email}).${recentOrders ? ` Orders: ${recentOrders}.` : ''}`
+      : 'Caller is a guest.'
   ]
     .filter(Boolean)
     .join(' ');
+
+  if (!user) {
+    cachedGuestSnapshot = { ts: Date.now(), text: result };
+  }
+  return result;
 }
 
 export async function generateBuiltInReply({ messages = [], language = 'en', user = null }) {

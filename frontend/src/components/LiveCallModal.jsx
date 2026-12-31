@@ -34,7 +34,7 @@ function formatDuration(totalSec) {
   return `${mins}:${secs}`;
 }
 
-export const LiveCallModal = ({ isOpen, onClose }) => {
+export const LiveCallModal = ({ isOpen, onClose, consumePrefetchedToken }) => {
   const { language, userName } = useApp();
   const [callLang, setCallLang] = useState(() =>
     language === 'kn' || language === 'hi' ? language : 'en'
@@ -47,7 +47,10 @@ export const LiveCallModal = ({ isOpen, onClose }) => {
   const [captions, setCaptions] = useState([]);
   const [manualText, setManualText] = useState('');
   const [statusError, setStatusError] = useState('');
-  const [micLevel, setMicLevel] = useState(0);
+
+  const pulseRingRef = useRef(null);
+  const eqBarsRef = useRef([]);
+  const lastUiPaintRef = useRef(0);
 
   const callLangRef = useRef(callLang);
   callLangRef.current = callLang;
@@ -146,8 +149,53 @@ export const LiveCallModal = ({ isOpen, onClose }) => {
       }
       sessionRef.current = null;
     }
-    setMicLevel(0);
+    if (pulseRingRef.current) {
+      pulseRingRef.current.style.transform = 'scale(1)';
+    }
   }, [stopQueuedAudio]);
+
+  const updateAudioMeterDom = useCallback((level) => {
+    const now = performance.now();
+    if (now - lastUiPaintRef.current < 80) return;
+    lastUiPaintRef.current = now;
+    if (pulseRingRef.current) {
+      pulseRingRef.current.style.transform = `scale(${1 + level * 0.25})`;
+    }
+    const weights = [0.45, 0.85, 1.0, 0.65, 0.95, 0.7, 0.4];
+    for (let i = 0; i < weights.length; i++) {
+      const bar = eqBarsRef.current[i];
+      if (!bar) continue;
+      const h = Math.round(6 + 18 * weights[i] * Math.max(0.22, level));
+      bar.style.height = `${h}px`;
+    }
+  }, []);
+
+  const playSoftTone = useCallback((freqs = [440, 480], durationSec = 0.16) => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!playbackCtxRef.current) {
+        playbackCtxRef.current = new AudioCtx({ sampleRate: 24000 });
+        nextPlayTimeRef.current = playbackCtxRef.current.currentTime;
+      }
+      const ctx = playbackCtxRef.current;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const now = ctx.currentTime;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+      gain.connect(ctx.destination);
+      for (const f of freqs) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, now);
+        osc.connect(gain);
+        osc.start(now);
+        osc.stop(now + durationSec);
+      }
+    } catch {
+      // optional UI sound
+    }
+  }, []);
 
   const handleEndCall = useCallback(() => {
     teardownCall();
@@ -191,7 +239,7 @@ export const LiveCallModal = ({ isOpen, onClose }) => {
     src.buffer = buffer;
     src.connect(ctx.destination);
 
-    const startAt = Math.max(ctx.currentTime + 0.02, nextPlayTimeRef.current);
+    const startAt = Math.max(ctx.currentTime + 0.005, nextPlayTimeRef.current);
     nextPlayTimeRef.current = startAt + buffer.duration;
     playingSourcesRef.current.add(src);
     isAiSpeakingRef.current = true;
@@ -393,155 +441,168 @@ export const LiveCallModal = ({ isOpen, onClose }) => {
     setElapsedSec(0);
     setCaptions([]);
     chatHistoryRef.current = [];
+    playSoftTone([440, 480], 0.18);
 
-    let tokenData = { available: false };
-    try {
-      tokenData = await api.createLiveCallToken(selectedLang);
-    } catch {
-      tokenData = { available: false };
+    const preFetched = consumePrefetchedToken?.(selectedLang);
+    const tokenPromise = preFetched
+      ? Promise.resolve(preFetched)
+      : api.createLiveCallToken(selectedLang).catch(() => ({ available: false }));
+
+    const micPromise =
+      navigator.mediaDevices?.getUserMedia
+        ? navigator.mediaDevices
+            .getUserMedia({
+              audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+                channelCount: 1
+              }
+            })
+            .catch((err) => ({ micError: err }))
+        : Promise.resolve({ micError: new Error('Microphone not available') });
+
+    const [tokenData, micResult] = await Promise.all([tokenPromise, micPromise]);
+    if (activeRunIdRef.current !== runId) {
+      if (micResult && !micResult.micError) {
+        micResult.getTracks().forEach((t) => t.stop());
+      }
+      return;
     }
-    if (activeRunIdRef.current !== runId) return;
 
-    // 1. Gemini Multimodal Live HD Audio Mode (~300ms native human voice)
+    // 1. Gemini Multimodal Live HD Audio Mode (~300-600ms native human voice)
     if (tokenData?.available && tokenData?.token) {
-      try {
-        setEngineMode('gemini-live');
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-            channelCount: 1
-          }
-        });
-        if (activeRunIdRef.current !== runId) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        mediaStreamRef.current = stream;
-
-        const ai = new GoogleGenAI({
-          apiKey: tokenData.token,
-          httpOptions: { apiVersion: 'v1alpha' }
-        });
-
-        let micStreamingStarted = false;
-        const beginMicStream = () => {
-          if (micStreamingStarted || activeRunIdRef.current !== runId) return;
-          micStreamingStarted = true;
-
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          const micCtx = new AudioCtx();
-          micCtxRef.current = micCtx;
-          const source = micCtx.createMediaStreamSource(stream);
-          const processor = micCtx.createScriptProcessor(2048, 1, 1);
-          processorRef.current = processor;
-
-          processor.onaudioprocess = (e) => {
-            if (!sessionRef.current || activeRunIdRef.current !== runId) return;
-            const inputData = e.inputBuffer.getChannelData(0);
-
-            if (isMutedRef.current) {
-              setMicLevel(0);
-              return;
-            }
-
-            let sum = 0;
-            for (let i = 0; i < inputData.length; i++) {
-              sum += Math.abs(inputData[i]);
-            }
-            const avg = sum / inputData.length;
-            setMicLevel(Math.min(1, avg * 9));
-
-            const downsampled = downsampleFloat32(inputData, micCtx.sampleRate, 16000);
-            const b64 = float32ToPcm16Base64(downsampled);
-            try {
-              sessionRef.current.sendRealtimeInput({
-                media: {
-                  data: b64,
-                  mimeType: 'audio/pcm;rate=16000'
-                }
-              });
-            } catch {
-              // ignore transient send errors during disconnect
-            }
-          };
-
-          source.connect(processor);
-          processor.connect(micCtx.destination);
-        };
-
-        const session = await ai.live.connect({
-          model: tokenData.model,
-          config: tokenData.liveConfig,
-          callbacks: {
-            onopen: () => {
-              if (activeRunIdRef.current !== runId) return;
-              setCallState('listening');
-              beginMicStream();
-            },
-            onmessage: (msg) => {
-              if (activeRunIdRef.current !== runId) return;
-
-              if (msg.setupComplete) {
-                beginMicStream();
-                const meta = getCallLanguageMeta(selectedLang);
-                try {
-                  sessionRef.current?.sendClientContent({
-                    turns: [{ role: 'user', parts: [{ text: meta.greetingTrigger }] }],
-                    turnComplete: true
-                  });
-                } catch {
-                  // ignore
-                }
-              }
-
-              if (msg.serverContent?.interrupted) {
-                stopQueuedAudio();
-                setCallState('listening');
-              }
-
-              const parts = msg.serverContent?.modelTurn?.parts || [];
-              for (const part of parts) {
-                if (part?.inlineData?.data && String(part.inlineData.mimeType || '').includes('audio/pcm')) {
-                  enqueuePcm24kAudio(part.inlineData.data);
-                }
-              }
-
-              if (msg.serverContent?.inputTranscription?.text) {
-                appendCaption('You', msg.serverContent.inputTranscription.text);
-              }
-              if (msg.serverContent?.outputTranscription?.text) {
-                appendCaption('KrishiSetu Care', msg.serverContent.outputTranscription.text);
-              }
-            },
-            onerror: (err) => {
-              if (activeRunIdRef.current !== runId) return;
-              setStatusError(err?.message || 'Live audio connection interrupted.');
-              setCallState('error');
-            },
-            onclose: () => {
-              if (activeRunIdRef.current === runId) {
-                setCallState((prev) => (prev === 'ended' ? prev : 'listening'));
-              }
-            }
-          }
-        });
-
-        if (activeRunIdRef.current !== runId) {
-          session.close();
-          return;
-        }
-        sessionRef.current = session;
-        return;
-      } catch (err) {
+      if (micResult?.micError) {
+        const err = micResult.micError;
         if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
           setStatusError('Microphone access was blocked. Please allow mic permission in browser settings and retry.');
           setCallState('error');
           return;
         }
-        // Otherwise fall smoothly through to browser streaming voice
+      } else {
+        try {
+          setEngineMode('gemini-live');
+          const stream = micResult;
+          mediaStreamRef.current = stream;
+
+          const ai = new GoogleGenAI({
+            apiKey: tokenData.token,
+            httpOptions: { apiVersion: 'v1alpha' }
+          });
+
+          let micStreamingStarted = false;
+          const beginMicStream = (activeSession) => {
+            if (micStreamingStarted || activeRunIdRef.current !== runId) return;
+            micStreamingStarted = true;
+
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            const micCtx = new AudioCtx();
+            micCtxRef.current = micCtx;
+            const source = micCtx.createMediaStreamSource(stream);
+            const processor = micCtx.createScriptProcessor(1024, 1, 1);
+            processorRef.current = processor;
+
+            processor.onaudioprocess = (e) => {
+              const targetSession = sessionRef.current || activeSession;
+              if (!targetSession || activeRunIdRef.current !== runId) return;
+              const inputData = e.inputBuffer.getChannelData(0);
+
+              if (isMutedRef.current) {
+                updateAudioMeterDom(0);
+                return;
+              }
+
+              let sum = 0;
+              for (let i = 0; i < inputData.length; i++) {
+                sum += Math.abs(inputData[i]);
+              }
+              updateAudioMeterDom(Math.min(1, (sum / inputData.length) * 9));
+
+              const downsampled = downsampleFloat32(inputData, micCtx.sampleRate, 16000);
+              const b64 = float32ToPcm16Base64(downsampled);
+              try {
+                targetSession.sendRealtimeInput({
+                  media: {
+                    data: b64,
+                    mimeType: 'audio/pcm;rate=16000'
+                  }
+                });
+              } catch {
+                // ignore transient send errors
+              }
+            };
+
+            source.connect(processor);
+            processor.connect(micCtx.destination);
+          };
+
+          const session = await ai.live.connect({
+            model: tokenData.model,
+            config: tokenData.liveConfig,
+            callbacks: {
+              onmessage: (msg) => {
+                if (activeRunIdRef.current !== runId) return;
+
+                if (msg.serverContent?.interrupted) {
+                  stopQueuedAudio();
+                  setCallState('listening');
+                }
+
+                const parts = msg.serverContent?.modelTurn?.parts || [];
+                for (const part of parts) {
+                  if (part?.inlineData?.data && String(part.inlineData.mimeType || '').includes('audio/pcm')) {
+                    enqueuePcm24kAudio(part.inlineData.data);
+                  }
+                }
+
+                if (msg.serverContent?.inputTranscription?.text) {
+                  appendCaption('You', msg.serverContent.inputTranscription.text);
+                }
+                if (msg.serverContent?.outputTranscription?.text) {
+                  appendCaption('KrishiSetu Care', msg.serverContent.outputTranscription.text);
+                }
+              },
+              onerror: (err) => {
+                if (activeRunIdRef.current !== runId) return;
+                setStatusError(err?.message || 'Live audio connection interrupted.');
+                setCallState('error');
+              },
+              onclose: () => {
+                if (activeRunIdRef.current === runId) {
+                  setCallState((prev) => (prev === 'ended' ? prev : 'listening'));
+                }
+              }
+            }
+          });
+
+          if (activeRunIdRef.current !== runId) {
+            session.close();
+            return;
+          }
+
+          sessionRef.current = session;
+          playSoftTone([587.33, 880], 0.12);
+          setCallState('listening');
+          beginMicStream(session);
+
+          const meta = getCallLanguageMeta(selectedLang);
+          try {
+            session.sendClientContent({
+              turns: [{ role: 'user', parts: [{ text: meta.greetingTrigger }] }],
+              turnComplete: true
+            });
+          } catch {
+            // ignore
+          }
+          return;
+        } catch {
+          // Fall through smoothly to browser neural voice if live socket fails
+        }
       }
+    }
+
+    if (micResult && !micResult.micError) {
+      micResult.getTracks().forEach((t) => t.stop());
     }
 
     // 2. Instant Streaming Browser Neural Voice Fallback (works immediately with 0 extra keys)
@@ -746,12 +807,12 @@ export const LiveCallModal = ({ isOpen, onClose }) => {
         <div className="px-4 pt-3 pb-3 text-center">
           <div className="position-relative d-inline-flex align-items-center justify-content-center mb-3" style={{ width: '104px', height: '104px' }}>
             <div
+              ref={pulseRingRef}
               className={`position-absolute rounded-circle ${callState === 'speaking' || callState === 'listening' ? 'call-pulse-ring' : ''}`}
               style={{
                 inset: 0,
                 background: callState === 'speaking' ? 'rgba(52, 211, 153, 0.24)' : 'rgba(16, 185, 129, 0.14)',
-                transform: `scale(${1 + micLevel * 0.25})`,
-                transition: 'transform 120ms ease'
+                transition: 'transform 100ms ease'
               }}
             />
             <div
@@ -786,18 +847,21 @@ export const LiveCallModal = ({ isOpen, onClose }) => {
                 callState === 'speaking'
                   ? Math.round(10 + 14 * weight)
                   : callState === 'listening' && !isMuted
-                    ? Math.round(6 + 18 * weight * Math.max(0.25, micLevel))
+                    ? Math.round(7 + 10 * weight)
                     : 5;
               return (
                 <span
                   key={idx}
+                  ref={(el) => {
+                    eqBarsRef.current[idx] = el;
+                  }}
                   className="rounded-pill"
                   style={{
                     width: '4px',
                     height: `${activeHeight}px`,
                     backgroundColor: callState === 'speaking' ? '#34d399' : '#6ee7b7',
                     opacity: callState === 'connecting' || isMuted ? 0.35 : 0.95,
-                    transition: 'height 140ms ease'
+                    transition: 'height 100ms ease'
                   }}
                 />
               );

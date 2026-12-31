@@ -9,7 +9,7 @@ import {
   isStepCount
 } from 'ai';
 import { google } from '@ai-sdk/google';
-import { GoogleGenAI, Modality } from '@google/genai';
+import { GoogleGenAI, Modality, EndSensitivity, StartSensitivity } from '@google/genai';
 import { z } from 'zod';
 import { dbAll, dbGet, mapProductRow, mapOrderRow } from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
@@ -366,6 +366,17 @@ router.post('/live-token', optionalAuth, async (req, res) => {
       speechConfig: {
         voiceConfig: {
           prebuiltVoiceConfig: { voiceName }
+        }
+      },
+      thinkingConfig: {
+        thinkingBudget: 0
+      },
+      realtimeInputConfig: {
+        automaticActivityDetection: {
+          startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
+          endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
+          prefixPaddingMs: 100,
+          silenceDurationMs: 280
         }
       },
       inputAudioTranscription: {},
